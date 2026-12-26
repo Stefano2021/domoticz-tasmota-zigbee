@@ -51,3 +51,22 @@ Poi in Domoticz:
 - Il nome viene letto da Tasmota solo quando il dispositivo è creato. Dopo si cambia in Domoticz.
 - L'energia in kWh è calcolata da Domoticz sulla potenza ricevuta, quindi è una stima.
 - I dispositivi non raggiungibili sono segnalati come scaduti.
+
+## Pagina web per gestire la rete Zigbee
+
+[`web/tasmota-zigbee.html`](web/tasmota-zigbee.html) è una pagina indipendente dal plugin, in stile Zigbee2MQTT. Serve ad abbinare, rinominare e rimuovere i dispositivi, comandarli, e gestire gruppi, binding, reporting e mappa della rete.
+
+1. Scarica il file e aprilo nel browser. **Prova con dati simulati** la mostra senza broker.
+2. Il broker deve accettare connessioni WebSocket. In Mosquitto:
+
+   ```
+   listener 9001
+   protocol websockets
+   ```
+
+   Se nella configurazione non c'è già `listener 1883`, va aggiunto anche quello.
+3. Collegati a `ws://IP-del-broker:9001`. Da una pagina aperta in HTTPS serve `wss://`.
+
+`ws://` non è cifrato: usalo solo nella rete locale.
+
+La pagina include [MQTT.js](https://github.com/mqttjs/MQTT.js), con licenza MIT ([testo](web/LICENSE-MQTT.js.md)).
