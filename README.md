@@ -32,9 +32,21 @@ Poi in Domoticz:
 | Indirizzo del broker MQTT | `127.0.0.1` se il broker è sullo stesso server |
 | Porta | `1883`, oppure `8883` per il collegamento cifrato |
 | Utente e password MQTT | Quelli del broker |
-| Topic del bridge Tasmota | In Tasmota: Configurazione, MQTT |
+| Topic del bridge Tasmota | Quello in **MQTT Full Topic**, senza `cmnd/` e senza `/` finale |
 | FullTopic di Tasmota | `%prefix%/%topic%/`, se non è stato cambiato |
 | Posizione tapparelle | Invertita, se si muovono al contrario |
+
+### Esempio di configurazione
+
+I dati nelle immagini sono inventati: usa quelli del tuo impianto.
+
+**1. In Tasmota** apri **Information** e leggi i valori evidenziati (immagine illustrativa). Se *MQTT Topic* contiene `%06X`, non usarlo: è solo un modello. Il topic vero è in *MQTT Full Topic*.
+
+![Valori MQTT da leggere nella pagina Information di Tasmota](img/tasmota-mqtt.png)
+
+**2. In Domoticz** riportali in **Hardware**. `%prefix%/%topic%/` va scritto così com'è.
+
+![Modulo del plugin compilato nella pagina Hardware di Domoticz](img/domoticz-hardware.png)
 
 ## Dispositivi creati
 
