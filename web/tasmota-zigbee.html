@@ -422,6 +422,7 @@ function merge(d,o,t,retain){
   thermo(d,o);if(ctc&&'Power'in o&&!('Contact'in o)){d.st.Contact=+!!o.Power;delete d.st.Power}
   if(('X'in o||'Hue'in o)&&!('RGB'in o))delete d.st.RGB;
 const zs_=o.ZoneStatus??o.ZoneStatusChange;if(typeof zs_==='number'){const c=d.cfg.map(x=>/^A[0-9A-F]{2}\.([0-9A-F])$/i.exec(x)).find(Boolean),n=c&&parseInt(c[1],16)||ZT[d.st.ZoneType]||(ctc?2:0);if(ZA[n]){if(!(ZA[n]in o))d.st[ZA[n]]=zs_&1}else if(live&&!retain&&!Object.values(ZA).some(k=>k in d.st)&&(d.zq=(d.zq||0)+1)<4)cmd('ZbSend',{Device:d.id,Read:{ZoneType:true}})}
+  if('Temperature'in d.st&&('LocalTemperature'in d.st||kind(d)==='thermostat')){if(!('LocalTemperature'in o))d.st.LocalTemperature=d.st.Temperature;delete d.st.Temperature}
   probe(d)
 }
 /* i messaggi in tempo reale e ZbInfo usano nomi diversi per la stessa temperatura impostata */
