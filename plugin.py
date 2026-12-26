@@ -1,7 +1,7 @@
 # Dispositivi Zigbee di un bridge Tasmota (Zigbee2Tasmota) in Domoticz, via MQTT.
 # Richiede Domoticz 2023.1 o successivo con i plugin Python attivi. Nessuna libreria aggiuntiva.
 """
-<plugin key="TasmotaZigbee" name="Tasmota Zigbee (Zigbee2Tasmota)" version="1.1.0">
+<plugin key="TasmotaZigbee" name="Tasmota Zigbee (Zigbee2Tasmota)" version="1.2.0">
     <description>
         <h2>Tasmota Zigbee</h2>
         <p>Crea e aggiorna in Domoticz i dispositivi Zigbee collegati a un bridge Tasmota.</p>
@@ -29,6 +29,7 @@
     </params>
 </plugin>
 """
+import datetime
 import json
 import re
 import time
@@ -81,6 +82,7 @@ REMOTE_NAMES = 'Nessuno|On|Off|Toggle|Su|Giu|Stop|Sinistra|Destra'
 REMOTE_CMD = re.compile(r'^(0005|0006|0008|0300|0102)!', re.I)
 SHORT = re.compile(r'^0x[0-9a-f]{1,4}$', re.I)
 MIRED_MIN, MIRED_MAX = 153, 500
+VERSION = '1.2.0'
 
 
 def short_id(v):
@@ -104,6 +106,29 @@ def xy_to_rgb(x, y):
     c = [max(0, v) for v in (X * 3.2406 - 1.5372 - Z * .4986, -X * .9689 + 1.8758 + Z * .0415, X * .0557 - .204 + Z * 1.057)]
     m = max(c) or 1
     return [round(255 * (12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)) for v in (i / m for i in c)]
+
+
+def valid_schedule(o):
+    return (isinstance(o, dict) and isinstance(o.get('t'), list) and len(o['t']) == 3
+            and all(isinstance(x, (int, float)) and 5 <= x <= 30 for x in o['t'])
+            and isinstance(o.get('d'), list) and len(o['d']) == 7
+            and all(isinstance(x, str) and re.match(r'^[123]{48}$', x) for x in o['d']))
+
+
+def schedule_now(o, now):
+    """Temperatura prevista e identificativo della fascia in corso: cambia solo quando inizia una fascia nuova."""
+    if o.get('away') and now.strftime('%Y-%m-%d') <= str(o['away']):
+        return o['t'][0], 'assenza %s %s' % (o['away'], o['t'][0])
+    week = ''.join(o['d'])
+    here = now.weekday() * 48 + now.hour * 2 + now.minute // 30
+    back = 0
+    while back < 335 and week[(here - back - 1) % 336] == week[here]:
+        back += 1
+    temp = o['t'][int(week[here]) - 1]
+    if back == 335:
+        return temp, 'sempre %s' % temp
+    start = now.replace(minute=now.minute // 30 * 30, second=0, microsecond=0) - datetime.timedelta(minutes=30 * back)
+    return temp, '%s %s' % (start.strftime('%Y-%m-%d %H:%M'), temp)
 
 
 class Zig:
@@ -157,6 +182,8 @@ class Plugin:
     def __init__(self):
         self.conn, self.ready, self.zig, self.types = None, False, {}, {}
         self.asked, self.later = {}, []
+        self.sched, self.applied, self.pending = {}, {}, {}      # cronotermostato
+        self.last_alive = 0
         self.last_ping = self.last_rx = self.last_info = self.next_try = 0
 
     # ---- avvio e collegamento ----
@@ -168,6 +195,8 @@ class Plugin:
         self.base = {p: full.replace('%prefix%', p).replace('%topic%', self.topic).rstrip('/') + '/' for p in ('cmnd', 'stat', 'tele')}
         self.ui_topic = 'tasmota-zigbee-ui/' + self.topic
         Domoticz.Heartbeat(5)
+        saved = Domoticz.Configuration()
+        self.applied = dict(saved.get('crono', {})) if isinstance(saved, dict) else {}
         if not self.topic:
             Domoticz.Error('Manca il topic del bridge Tasmota: inseriscilo nella pagina Hardware.')
             return
@@ -233,6 +262,48 @@ class Plugin:
         self.later = [x for x in self.later if x[0] > now]
         for x in due:
             self.publish(x[1], x[2])
+        self.chrono(now)
+
+    # ---- cronotermostato: i programmi si creano nella pagina web e arrivano dal broker ----
+    def chrono(self, now):
+        local = datetime.datetime.now()
+        if now - self.last_alive > 60:          # la pagina web mostra se i programmi sono in esecuzione e con che ora
+            self.last_alive = now
+            self.conn.Send({'Verb': 'PUBLISH', 'Topic': self.ui_topic + '/plugin', 'Retain': 1, 'Payload': bytearray(json.dumps(
+                {'v': VERSION, 'ts': int(now), 'min': local.weekday() * 1440 + local.hour * 60 + local.minute}), 'utf-8')})
+        for ieee, o in self.sched.items():
+            z = next((x for x in self.zig.values() if x.ieee == ieee), None)
+            if z is None:
+                continue
+            if not o.get('on'):
+                self.pending.pop(ieee, None)
+                continue
+            temp, key = schedule_now(o, local)
+            if self.applied.get(ieee) != key:
+                self.applied[ieee] = key
+                Domoticz.Configuration({'crono': self.applied})
+                Domoticz.Log('Cronotermostato, "%s": imposto %s gradi' % (z.name or z.short, temp))
+                self.pending[ieee] = [temp, 0, 0]
+                z.st.pop('Setpoint', None)      # la conferma deve arrivare dal termostato
+            p = self.pending.get(ieee)
+            if p is None:
+                continue
+            if z.st.get('Setpoint') is not None and abs(z.st['Setpoint'] - p[0]) < 0.3:
+                del self.pending[ieee]
+            elif now >= p[2]:
+                if p[1] >= 6:
+                    Domoticz.Error('Cronotermostato, "%s" non ha confermato %s gradi.' % (z.name or z.short, p[0]))
+                    del self.pending[ieee]
+                else:
+                    p[1], p[2] = p[1] + 1, now + 60
+                    self.write_setpoint(z, p[0])
+
+    def write_setpoint(self, z, temp):
+        tuya = 'TuyaTempTarget' in z.st or z.model.upper() == 'TS0601'
+        a = 'TuyaTempTarget' if tuya else 'OccupiedHeatingSetpoint'
+        self.publish('ZbSend', {'Device': z.short, 'Write': {a: float(temp)}})
+        if not tuya:                # i dispositivi Tuya TS0601 non rispondono alle letture, comunicano da soli
+            self.after(3, 'ZbSend', {'Device': z.short, 'Read': {a: True}})
 
     def after(self, seconds, cmd, payload=''):
         item = (cmd, payload)
@@ -251,7 +322,8 @@ class Plugin:
             Domoticz.Log('Collegato al broker, bridge "%s"' % self.topic)
             Connection.Send({'Verb': 'SUBSCRIBE', 'Topics': [{'Topic': self.base['tele'] + '#', 'QoS': 0},
                                                              {'Topic': self.base['stat'] + 'RESULT', 'QoS': 0},
-                                                             {'Topic': self.ui_topic, 'QoS': 0}]})
+                                                             {'Topic': self.ui_topic + '/#', 'QoS': 0}]})
+            self.last_alive = 0
             self.last_ping = self.last_info = time.time()
             self.publish('ZbInfo')
             return
@@ -261,6 +333,10 @@ class Plugin:
         text = raw.decode('utf-8', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw)
         if topic == self.base['tele'] + 'LWT':
             self.bridge_state(text)
+            return
+        if topic.startswith(self.ui_topic + '/'):
+            if topic.startswith(self.ui_topic + '/sched/'):
+                self.set_schedule(topic.rsplit('/', 1)[1], text)
             return
         try:
             o = json.loads(text)
@@ -291,6 +367,21 @@ class Plugin:
                     self.after(8, 'ZbInfo', s)      # nuovo dispositivo: aspetta la fine dell'abbinamento
         if not found and not any(k.startswith('Zb') for k in o):    # SetOption100, 118 e 119
             self.entries(o, info)
+
+    def set_schedule(self, ieee, text):
+        try:
+            o = json.loads(text) if text.strip() else None
+        except ValueError:
+            o = None
+        if valid_schedule(o):
+            self.sched[ieee] = o
+            return
+        if text.strip():
+            Domoticz.Error('Cronotermostato: programma non valido per %s, ignorato.' % ieee)
+        self.sched.pop(ieee, None)
+        self.pending.pop(ieee, None)
+        if self.applied.pop(ieee, None):
+            Domoticz.Configuration({'crono': self.applied})
 
     def entries(self, v, info):
         if short_id(v.get('Device')):
@@ -616,10 +707,8 @@ class Plugin:
             for t in (2, 15, 35):
                 check(t, ['CurrentPositionLiftPercentage'])
         elif Unit == U_SETPOINT and c == 'set level':
-            tuya = 'TuyaTempTarget' in z.st or z.model.upper() == 'TS0601'
-            self.publish('ZbSend', send('Write', {'TuyaTempTarget' if tuya else 'OccupiedHeatingSetpoint': float(Level)}))
-            if not tuya:            # i dispositivi Tuya TS0601 non rispondono alle letture, comunicano da soli
-                check(3, ['OccupiedHeatingSetpoint'])
+            self.pending.pop(z.ieee, None)      # la scelta a mano vale fino alla fascia successiva
+            self.write_setpoint(z, Level)
         elif Unit in (U_MODE, U_PRESET, U_FORCE) and c == 'set level':
             for a, (n, _, levels) in MODES.items():
                 v = next((x[1] for x in levels if x[0] == int(Level)), None)
