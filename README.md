@@ -53,7 +53,7 @@ I dati nelle immagini sono inventati: usa quelli del tuo impianto.
 - Interruttori e prese, anche a più uscite
 - Luci con intensità, bianco caldo/freddo e colore
 - Tapparelle con posizione e stop
-- Termostati: temperatura impostata, temperatura letta, valvola
+- Termostati: temperatura impostata, temperatura letta, valvola, modo di funzionamento, riscaldamento attivo, finestra aperta
 - Sensori: temperatura, umidità, pressione, luminosità, CO₂, potenza, tensione
 - Contatti, movimento, perdita d'acqua, fumo, monossido, vibrazione
 - Telecomandi, come selettore da usare negli eventi
@@ -63,6 +63,8 @@ I dati nelle immagini sono inventati: usa quelli del tuo impianto.
 - Il nome viene letto da Tasmota solo quando il dispositivo è creato. Dopo si cambia in Domoticz.
 - L'energia in kWh è calcolata da Domoticz sulla potenza ricevuta, quindi è una stima.
 - I dispositivi non raggiungibili sono segnalati come scaduti.
+- Modo di funzionamento e stato del riscaldamento compaiono dopo la prima risposta del termostato. Se è a batteria, sveglialo premendo un suo tasto.
+- I termostati Tuya `TS0601` richiedono in Tasmota un file `.zb` che dia un nome ai loro valori, per esempio [`legacy_tuya.zb`](https://github.com/arendst/Tasmota/blob/development/tasmota/zigbee/legacy_tuya.zb).
 
 ## Pagina web per gestire la rete Zigbee
 

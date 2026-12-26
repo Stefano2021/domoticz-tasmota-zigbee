@@ -1,11 +1,11 @@
 # Dispositivi Zigbee di un bridge Tasmota (Zigbee2Tasmota) in Domoticz, via MQTT.
 # Richiede Domoticz 2023.1 o successivo con i plugin Python attivi. Nessuna libreria aggiuntiva.
 """
-<plugin key="TasmotaZigbee" name="Tasmota Zigbee (Zigbee2Tasmota)" version="1.0.0">
+<plugin key="TasmotaZigbee" name="Tasmota Zigbee (Zigbee2Tasmota)" version="1.1.0">
     <description>
         <h2>Tasmota Zigbee</h2>
         <p>Crea e aggiorna in Domoticz i dispositivi Zigbee collegati a un bridge Tasmota.</p>
-        <p>Il topic si trova in Tasmota, Configurazione, MQTT. In Domoticz deve essere attiva l'opzione Accetta nuovi dispositivi hardware.</p>
+        <p>Il topic si trova in Tasmota, pagina Information, riga MQTT Full Topic. In Domoticz deve essere attiva l'opzione Accetta nuovi dispositivi hardware.</p>
     </description>
     <params>
         <param field="Address" label="Indirizzo del broker MQTT" width="300px" required="true" default="127.0.0.1"/>
@@ -36,7 +36,7 @@ import time
 import DomoticzEx as Domoticz
 
 # numeri di unita' fissi: non cambiarli, altrimenti Domoticz crea dei doppioni
-U_MAIN, U_SHUTTER, U_SETPOINT, U_REMOTE = 1, 10, 11, 12     # 1..8 = uscite dell'interruttore
+U_MAIN, U_SHUTTER, U_SETPOINT, U_REMOTE, U_MODE, U_PRESET, U_FORCE = 1, 10, 11, 12, 13, 14, 15     # 1..8 = uscite dell'interruttore
 # attributo: (unita', suffisso del nome, Type, SubType, Options)
 SENSORS = {
     'Temperature': (20, 'Temperatura', 80, 5, {}),
@@ -47,7 +47,7 @@ SENSORS = {
     'CO2': (24, 'CO2', 249, 1, {}),
     'ActivePower': (25, 'Consumo', 243, 29, {'EnergyMeterMode': '1'}),
     'RMSVoltage': (26, 'Tensione', 243, 8, {}),
-    'PIHeatingDemand': (27, 'Valvola', 243, 6, {}),
+    'Valve': (27, 'Valvola', 243, 6, {}),
 }
 # attributo: (unita', suffisso, SwitchType, Image)
 BINARY = {
@@ -59,7 +59,22 @@ BINARY = {
     'Movement': (35, 'Vibrazione', 8, 0),
     'Panic': (36, 'Panico', 0, 13),
     'GlassBreak': (37, 'Rottura vetro', 0, 13),
+    'Heating': (38, 'Riscaldamento attivo', 0, 15),
+    'WindowOpen': (39, 'Finestra', 11, 0),
 }
+# selettori dei termostati. attributo: (unita', nome, [(livello, valore Zigbee, testo)])
+MODES = {
+    'SystemMode': (U_MODE, 'Modo', [(10, 0, 'Spento'), (20, 1, 'Auto'), (30, 4, 'Caldo'), (40, 3, 'Freddo'), (50, 7, 'Ventola')]),
+    'TuyaPreset': (U_PRESET, 'Programma', [(10, 0, 'Assente'), (20, 1, 'Orario'), (30, 2, 'Manuale'), (40, 3, 'Comfort'),
+                                           (50, 4, 'Eco'), (60, 5, 'Boost'), (70, 6, 'Complesso')]),
+    'TuyaForceMode': (U_FORCE, 'Forzatura valvola', [(10, 0, 'Normale'), (20, 1, 'Aperta'), (30, 2, 'Chiusa')]),
+}
+# ZbInfo e i messaggi in tempo reale usano nomi diversi per lo stesso valore
+SETPOINT = ('OccupiedHeatingSetpoint', 'TuyaTempTarget', 'TempTarget')
+VALVE = ('PIHeatingDemand', 'ThSetpoint', 'TuyaValvePosition')
+RE_THERMO = re.compile(r'trv|thermostat|spzb|radiator|sthermo', re.I)
+RE_SHUTTER = re.compile(r'ts130f|shutter|curtain|blind|roller', re.I)
+RE_CONTACT = re.compile(r'contact|door|magnet|ts0203|snzb-04|open.?clos', re.I)
 ZONE_CFG = {1: 'Occupancy', 2: 'Contact', 3: 'Fire', 4: 'Water', 5: 'CO', 7: 'Movement', 8: 'Panic', 9: 'GlassBreak'}
 ZONE_TYPE = {0x0d: 1, 0x15: 2, 0x28: 3, 0x2a: 4, 0x2b: 5, 0x2d: 7, 0x10f: 8, 0x115: 8, 0x21d: 8, 0x226: 9}
 REMOTE_NAMES = 'Nessuno|On|Off|Toggle|Su|Giu|Stop|Sinistra|Destra'
@@ -98,6 +113,7 @@ class Zig:
         self.eps, self.cfg, self.st, self.ep = [], [], {}, {}
         self.batt = self.lqi = self.reach = None
         self.remote = False
+        self.zone_seen = self.probes = self.probe_time = 0
 
     def light_channels(self):
         for c in self.cfg:
@@ -118,9 +134,9 @@ class Zig:
         if forced:
             return forced
         s, m, ch = self.st, self.model.lower(), self.light_channels()
-        if 'CurrentPositionLiftPercentage' in s:
+        if 'CurrentPositionLiftPercentage' in s or RE_SHUTTER.search(m):
             return 'shutter'
-        if 'OccupiedHeatingSetpoint' in s:
+        if {'Setpoint', 'Valve', 'Heating', 'SystemMode', 'TuyaPreset', 'TuyaForceMode'} & s.keys() or RE_THERMO.search(m):
             return 'thermostat'
         if self.remote:
             return 'remote'
@@ -317,7 +333,8 @@ class Plugin:
         if o.get('LinkQuality') is not None:
             z.lqi = int(o['LinkQuality'])
         z.reach = o['Reachable'] if 'Reachable' in o else True if not info else z.reach
-        if any(REMOTE_CMD.match(k) for k in o):         # comando inviato da un telecomando, non e' uno stato
+        contact = bool(RE_CONTACT.search(z.model))
+        if any(REMOTE_CMD.match(k) for k in o) and not contact:         # comando inviato da un telecomando, non e' uno stato
             z.remote = True
             if self.known(z):
                 self.sync(z, {}, False)
@@ -336,15 +353,56 @@ class Plugin:
                 z.st['Power'] = ch['Power'] = v
             elif not isinstance(v, (dict, list)):
                 z.st[k] = ch[k] = v
+        # nomi unici per i valori dei termostati
+        for new, names in (('Setpoint', SETPOINT), ('Valve', VALVE)):
+            v = next((o[k] for k in names if isinstance(o.get(k), (int, float))), None)
+            if v is not None:
+                z.st[new] = ch[new] = v
+        run = next((o[k] for k in ('0201/0029', 'ThermostatRunningState') if k in o), None)
+        if isinstance(run, (int, str)) and str(run) != '':
+            z.st['Heating'] = ch['Heating'] = int(str(run), 0) & 1
+        elif o.get('ThermostatRunningMode') is not None:
+            z.st['Heating'] = ch['Heating'] = int(o['ThermostatRunningMode'] == 4)
+        for k in ('TRVWindowOpen', 'TuyaWindowDetection'):
+            if k in o:
+                z.st['WindowOpen'] = ch['WindowOpen'] = int(bool(o[k]))
+        if 'EurotronicHostFlags' in o and 'TRVWindowOpen' not in o:     # Tasmota segnala solo i flag attivi
+            z.st['WindowOpen'] = ch['WindowOpen'] = 0
+        if contact and 'Power' in ch and 'Contact' not in o:
+            z.st['Contact'] = ch['Contact'] = int(bool(ch.pop('Power')))
+            z.st.pop('Power', None)
         if 'RGB' not in o and ('X' in o or 'Hue' in o):
             z.st.pop('RGB', None)
-        if o.get('ZoneStatus') is not None:
+        zone = o.get('ZoneStatus', o.get('ZoneStatusChange'))
+        if isinstance(zone, int):
             n = next((int(m.group(1), 16) for m in (re.match(r'^A[0-9A-F]{2}\.([0-9A-F])$', c, re.I) for c in z.cfg) if m), None)
-            a = ZONE_CFG.get(n if n is not None else ZONE_TYPE.get(z.st.get('ZoneType')))
+            a = ZONE_CFG.get(n if n else ZONE_TYPE.get(z.st.get('ZoneType')))
+            if not a and not any(k in z.st for k in BINARY):
+                # tipo di sensore non ancora letto: lo chiede, e nel frattempo si affida al modello
+                if contact:
+                    a = 'Contact'
+                elif not info:
+                    z.zone_seen += 1
+                    if z.zone_seen <= 3:
+                        self.publish('ZbSend', {'Device': z.short, 'Read': {'ZoneType': True}})
             if a and a not in o:
-                z.st[a] = ch[a] = int(o['ZoneStatus']) & 1
+                z.st[a] = ch[a] = zone & 1
         if self.known(z):
             self.sync(z, ch, not info)
+
+    def probe(self, z, kind):
+        """ZbInfo non riporta modo, stato e posizione: vanno chiesti al dispositivo, che se e' a batteria risponde solo da sveglio."""
+        if kind == 'thermostat' and z.model.upper() != 'TS0601':
+            missing = 'SystemMode' not in z.st or 'Setpoint' not in z.st
+            req = {'Device': z.short, 'Cluster': 0x0201, 'Read': [0x0000, 0x0012, 0x001C, 0x0029]}
+        elif kind == 'shutter':
+            missing, req = 'CurrentPositionLiftPercentage' not in z.st, {'Device': z.short, 'Read': {'CurrentPositionLiftPercentage': True}}
+        else:
+            return
+        now = time.time()
+        if missing and z.probes < 5 and now - z.probe_time > 60:
+            z.probes, z.probe_time = z.probes + 1, now
+            self.publish('ZbSend', req)
 
     def known(self, z):
         """Senza indirizzo IEEE non si crea nulla: quello breve cambia a ogni abbinamento."""
@@ -396,6 +454,7 @@ class Plugin:
         if not z.ieee:
             return
         s, kind = z.st, z.kind(self.types.get(z.ieee))
+        self.probe(z, kind)
         if kind in ('plug', 'switch', 'light'):
             outs = z.outputs()
             chan = (z.light_channels() if kind == 'light' else 0)
@@ -428,8 +487,16 @@ class Plugin:
                 self.put(z, u, 0 if lvl == 0 else 1 if lvl == 100 else 2, str(lvl))
         if kind == 'thermostat':
             u = self.unit(z, U_SETPOINT, 'Impostata', Type=242, Subtype=1)
-            if ch.get('OccupiedHeatingSetpoint') is not None:
-                self.put(z, u, 0, str(ch['OccupiedHeatingSetpoint']))
+            if ch.get('Setpoint') is not None:
+                self.put(z, u, 0, str(ch['Setpoint']))
+            for a, (n, suffix, levels) in MODES.items():
+                if not isinstance(ch.get(a), int):
+                    continue
+                u = self.unit(z, n, suffix, Type=244, Subtype=62, Switchtype=18,
+                              Options={'LevelActions': '|' * len(levels), 'LevelNames': '|'.join(['-'] + [x[2] for x in levels]),
+                                       'LevelOffHidden': 'true', 'SelectorStyle': '0'})
+                lv = next((x[0] for x in levels if x[1] == ch[a]), 0)
+                self.put(z, u, 2 if lv else 0, str(lv))
         if kind == 'remote':
             self.unit(z, U_REMOTE, 'Tasti', Type=244, Subtype=62, Switchtype=18,
                       Options={'LevelActions': '|' * 8, 'LevelNames': REMOTE_NAMES, 'LevelOffHidden': 'true', 'SelectorStyle': '1'})
@@ -549,8 +616,17 @@ class Plugin:
             for t in (2, 15, 35):
                 check(t, ['CurrentPositionLiftPercentage'])
         elif Unit == U_SETPOINT and c == 'set level':
-            self.publish('ZbSend', send('Write', {'OccupiedHeatingSetpoint': float(Level)}))
-            check(3, ['OccupiedHeatingSetpoint'])
+            tuya = 'TuyaTempTarget' in z.st or z.model.upper() == 'TS0601'
+            self.publish('ZbSend', send('Write', {'TuyaTempTarget' if tuya else 'OccupiedHeatingSetpoint': float(Level)}))
+            if not tuya:            # i dispositivi Tuya TS0601 non rispondono alle letture, comunicano da soli
+                check(3, ['OccupiedHeatingSetpoint'])
+        elif Unit in (U_MODE, U_PRESET, U_FORCE) and c == 'set level':
+            for a, (n, _, levels) in MODES.items():
+                v = next((x[1] for x in levels if x[0] == int(Level)), None)
+                if n == Unit and v is not None:
+                    self.publish('ZbSend', send('Write', {a: v}))
+                    if a == 'SystemMode':
+                        self.after(3, 'ZbSend', {'Device': z.short, 'Cluster': 0x0201, 'Read': [0x001C, 0x0029]})
 
 
 _plugin = Plugin()

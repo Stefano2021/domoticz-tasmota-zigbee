@@ -122,7 +122,8 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
   add('0x128F','Movimento corridoio','0x00158D0002AB3177','SNZB-03','eWeLink',[1],['A01.1','I01'],{Occupancy:0,ZoneType:13,Illuminance:140},120,{batt:54,parent:'0xECD0'});
   add('0x3476','Telecomando divano','0x000D6FFFFE8A11C2','TRADFRI on/off switch','IKEA of Sweden',[1],[],{},75,{batt:34,ago:5400,binds:[{Cluster:'0x0006',Endpoint:1,ToGroup:100}]});
   add('0x4C21','Tapparella salotto','0xA4C138D2F0B1E8A4','TS130F','_TZ3000_vd43bbfq',[1],[],{CurrentPositionLiftPercentage:35},133);
-  add('0x71AA','Termostato bagno','0xCC86ECFFFE10D511','SPZB0001','Eurotronic',[1],['T01'],{LocalTemperature:21.3,OccupiedHeatingSetpoint:22,PIHeatingDemand:40},54,{batt:72,parent:'0x8959'});
+  add('0x71AA','Termostato bagno','0xCC86ECFFFE10D511','SPZB0001','Eurotronic',[1],['T01'],{LocalTemperature:21.3,OccupiedHeatingSetpoint:22,PIHeatingDemand:40,SystemMode:4,'0201/0029':1},54,{batt:72,parent:'0x8959'});
+  add('0x7D02','Valvola camera','0xA4C13852A6E17B90','TS0601','_TZE200_ckud7u2l',[1],[],{LocalTemperature:19.5,TuyaTempTarget:20,TuyaPreset:2,TuyaValvePosition:15,TuyaWindowDetection:0},70,{batt:65});
   add('0xB03E','Interruttore scala','0x60A423FFFE5F9D10','TS0012','_TZ3000_jl7qyupf',[1,2],['O01','O02'],{Power:0},151);
   add('0x6E07','Perdita acqua','0x00158D0007C2D3E4','lumi.sensor_wleak.aq1','LUMI',[1],['A01.4'],{ZoneType:42,ZoneStatus:0,Water:0},0,{batt:91,reach:false,ago:93000});
   const so={83:0,89:0,100:0,101:0,110:0,112:0,116:0,118:0,119:0,120:0,125:0};let join=null;const T=[];
@@ -131,7 +132,10 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
   const rec=(d,a,k='ZbReceived')=>{if(k==='ZbReceived'){d.seen=now();d.reach=true}emit('tele','SENSOR',{[k]:{[so[83]&&d.Name?d.Name:d.Device]:{Device:d.Device,...(d.Name?{Name:d.Name}:{}),...a,...(k==='ZbReceived'?{Endpoint:a.Endpoint||d.Endpoints[0],LinkQuality:d.lqi}:{})}}})};
   const stat=o=>emit('stat','RESULT',o),done=c=>stat({[c]:'Done'}),state=o=>emit('tele','RESULT',{ZbState:o});
   const base=d=>({IEEEAddr:d.IEEEAddr,...(d.ModelId?{ModelId:d.ModelId}:{}),...(d.Manufacturer?{Manufacturer:d.Manufacturer}:{}),Endpoints:d.Endpoints,Config:d.Config});
-  const info=d=>rec(d,{...base(d),...d.st,Reachable:d.reach,...(d.batt!=null?{BatteryPercentage:d.batt}:{}),LastSeen:now()-d.seen,LastSeenEpoch:d.seen,LinkQuality:d.lqi},'ZbInfo');
+  // come nel firmware, ZbInfo riporta solo gli attributi memorizzati e con nomi propri
+  const EXP=/^(Power|Dimmer|ThSetpoint|TempTarget|Hue|Sat|X|Y|RGB|CT|ColorMode|Illuminance|Temperature|Pressure|Humidity|Occupancy|CO2|ZoneType|ZoneStatus|RMSVoltage|ActivePower)$/,REN={LocalTemperature:'Temperature',OccupiedHeatingSetpoint:'TempTarget',TuyaTempTarget:'TempTarget',PIHeatingDemand:'ThSetpoint',TuyaValvePosition:'ThSetpoint'};
+  const kept=s=>Object.fromEntries(Object.entries(s).map(([k,v])=>[REN[k]||k,v]).filter(([k])=>EXP.test(k)));
+  const info=d=>rec(d,{...base(d),...kept(d.st),Reachable:d.reach,...(d.batt!=null?{BatteryPercentage:d.batt}:{}),LastSeen:now()-d.seen,LastSeenEpoch:d.seen,LinkQuality:d.lqi},'ZbInfo');
   function send(p){
     const lc={};for(const k in p)lc[k.toLowerCase()]=p[k];
     const g=lc.group,t=g!=null?dev.filter(d=>d.groups.includes(+g)):[find(lc.device)];
@@ -140,7 +144,7 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
       if(!d.reach)return;
       const s=lc.send,r={};
       if(s){for(const k in s){const v=s[k];
-        if(k==='Power'){const n=v===2||v==='toggle'?+!d.st.Power:+!!v;d.st.Power=n;if('ActivePower'in d.st){d.st.ActivePower=n?405:0;r.ActivePower=d.st.ActivePower}r.Power=n;if(lc.endpoint)r.Endpoint=lc.endpoint}
+        if(k==='Power'){if(lc.endpoint&&d.Endpoints.length>1&&d.Config.length>1){d.epw=d.epw||{};const n=v===2?+!d.epw[lc.endpoint]:+!!v;d.epw[lc.endpoint]=n;r.Power=n;r.Endpoint=lc.endpoint;continue}const n=v===2||v==='toggle'?+!d.st.Power:+!!v;d.st.Power=n;if('ActivePower'in d.st){d.st.ActivePower=n?405:0;r.ActivePower=d.st.ActivePower}r.Power=n;if(lc.endpoint)r.Endpoint=lc.endpoint}
         else if(k==='Dimmer'){d.st.Dimmer=r.Dimmer=v;d.st.Power=r.Power=+(v>0)}
         else if(k==='CT'){d.st.CT=r.CT=v;d.st.ColorMode=r.ColorMode=2}
         else if(k==='Color'){[d.st.X,d.st.Y]=v.split(',').map(Number);r.X=d.st.X;r.Y=d.st.Y;d.st.ColorMode=r.ColorMode=1;delete d.st.RGB}
@@ -149,8 +153,8 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
         else if(k==='RemoveGroup'){d.groups=d.groups.filter(x=>x!==v);Object.assign(r,{RemoveGroup:v,RemoveGroupStatus:0,RemoveGroupStatusMsg:'SUCCESS'})}
         else if(k==='GetAllGroups')Object.assign(r,{'0004<02':'FF00',GetGroupCapacity:255,GetGroupCount:d.groups.length,GetGroup:[...d.groups]});
       }}
-      if(lc.write){Object.assign(d.st,lc.write);Object.assign(r,lc.write)}
-      if(lc.read)for(const k in lc.read)if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
+      if(lc.write){if('SystemMode'in lc.write)d.st['0201/0029']=+(lc.write.SystemMode===4);Object.assign(d.st,lc.write);Object.assign(r,lc.write)}
+      if(Array.isArray(lc.read)){const N={0:'LocalTemperature',18:'OccupiedHeatingSetpoint',28:'SystemMode',41:'0201/0029'};if(+lc.cluster===513)for(const a of lc.read)if(N[a]in d.st)r[N[a]]=d.st[N[a]]}else if(lc.read)for(const k in lc.read)if(k==='Power'&&lc.endpoint){r.Power=(d.epw||{})[lc.endpoint]??0;r.Endpoint=lc.endpoint}else if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
       if(lc.readconfig)r.ReadConfig=Object.fromEntries(Object.keys(lc.readconfig).map(k=>[k,(d.rc||{})[k]||{MinInterval:1,MaxInterval:3600,ReportableChange:0}]));
       if(lc.config){d.rc={...d.rc,...lc.config};emit('tele','SENSOR',{ZbResponse:{Device:d.Device,Name:d.Name,Command:'0006_06',Status:0,StatusMessage:'SUCCESS'}});return}
       if(Object.keys(r).length)rec(d,r);
@@ -271,12 +275,14 @@ let client=null,sim=null,queue=[],qt=null,pend=new Map(),listReq=0,backup=null;
 const A={Temperature:['Temperatura','°C',1],Humidity:['Umidità','%',1],Pressure:['Pressione','hPa',0],SeaPressure:['Pressione al mare','hPa',0],Illuminance:['Luminosità','lx',0],CO2:['CO₂','ppm',0],
  Occupancy:['Movimento'],Movement:['Vibrazione'],Contact:['Contatto'],Water:['Acqua'],Fire:['Fumo'],CO:['Monossido'],Panic:['Panico'],GlassBreak:['Rottura vetro'],PersonalAlarm:['Allarme personale'],
  Power:['Stato'],Dimmer:['Intensità','%'],CT:['Temperatura colore','K'],RMSVoltage:['Tensione','V',0],ActivePower:['Potenza','W',1],RMSCurrent:['Corrente (valore grezzo)','',2],CurrentSummationDelivered:['Energia (valore grezzo)','',2],
- LocalTemperature:['Temperatura','°C',1],OccupiedHeatingSetpoint:['Impostata','°C',1],TempTarget:['Impostata','°C',1],PIHeatingDemand:['Apertura valvola','%',0],ThSetpoint:['Apertura valvola','%',0],
+ LocalTemperature:['Temperatura','°C',1],OccupiedHeatingSetpoint:['Impostata','°C',1],TempTarget:['Impostata','°C',1],TuyaTempTarget:['Impostata','°C',1],TuyaValvePosition:['Apertura valvola','%',0],Heating:['Riscaldamento'],WindowOpen:['Finestra'],PIHeatingDemand:['Apertura valvola','%',0],ThSetpoint:['Apertura valvola','%',0],
  CurrentPositionLiftPercentage:['Chiusura','%',0],CurrentPositionTiltPercentage:['Inclinazione','%',0],BatteryVoltage:['Tensione batteria','V',2]};
-const YES={Contact:['Chiuso','Aperto'],Occupancy:['Nessuno','Rilevato'],Movement:['Ferma','Rilevata'],Water:['Asciutto','Perdita!'],Fire:['Nessuno','Fumo!'],CO:['Assente','Rilevato!'],Panic:['No','Allarme!'],GlassBreak:['No','Allarme!'],PersonalAlarm:['No','Allarme!'],Power:['Spento','Acceso']};
+const YES={Heating:['Spento','Attivo'],WindowOpen:['Chiusa','Aperta'],Contact:['Chiuso','Aperto'],Occupancy:['Nessuno','Rilevato'],Movement:['Ferma','Rilevata'],Water:['Asciutto','Perdita!'],Fire:['Nessuno','Fumo!'],CO:['Assente','Rilevato!'],Panic:['No','Allarme!'],GlassBreak:['No','Allarme!'],PersonalAlarm:['No','Allarme!'],Power:['Spento','Acceso']};
 const ALR=/^(Water|Fire|CO|Panic|GlassBreak|PersonalAlarm)$/;
 const ZA={1:'Occupancy',2:'Contact',3:'Fire',4:'Water',5:'CO',6:'PersonalAlarm',7:'Movement',8:'Panic',9:'GlassBreak'};
 const ZT={0x0d:1,0x15:2,0x28:3,0x2a:4,0x2b:5,0x2c:6,0x2d:7,0x10f:8,0x115:8,0x21d:8,0x226:9};
+const MODE={SystemMode:['Modo',{0:'Spento',1:'Auto',4:'Caldo',3:'Freddo',7:'Ventola'}],TuyaPreset:['Programma',{0:'Assente',1:'Orario',2:'Manuale',3:'Comfort',4:'Eco',5:'Boost',6:'Complesso'}],TuyaForceMode:['Forzatura valvola',{0:'Normale',1:'Aperta',2:'Chiusa'}]};
+const reContact=/contact|door|magnet|ts0203|snzb-04|open.?clos/i,reThermo=/trv|thermostat|spzb|radiator|sthermo/i,reShutter=/ts130f|shutter|curtain|blind|roller/i;
 const KIND={light:'Luce',plug:'Presa',switch:'Interruttore',shutter:'Tapparella',thermostat:'Termostato',climate:'Clima',contact:'Porta/finestra',motion:'Movimento',water:'Perdita acqua',alarm:'Allarme',remote:'Telecomando',other:'Altro'};
 const CL={1:'Batteria',3:'Identify',4:'Gruppi',5:'Scene',6:'On/Off',8:'Dimmer',0x102:'Tapparella',0x201:'Termostato',0x300:'Colore',0x400:'Luminosità',0x402:'Temperatura',0x403:'Pressione',0x405:'Umidità',0x406:'Movimento',0x500:'Allarme (IAS)',0x702:'Contatore energia',0xb04:'Misure elettriche'};
 const clName=c=>CL[parseInt(c)]?`${CL[parseInt(c)]} <span class="mut mono">${esc(c)}</span>`:`<span class="mono">${esc(c)}</span>`;
@@ -289,8 +295,8 @@ function dev(id){let d=S.devs.get(id);if(!d){d={id,name:'',ieee:'',model:'',manu
 function lightCh(d){for(const c of d.cfg){const m=/^L[0-9A-F]{2}\.([0-5])$/i.exec(c);if(m)return+m[1]}return null}
 function kind(d){
   const o=S.meta.types[mkey(d)];if(o)return o;const s=d.st,m=(d.model||'').toLowerCase(),ch=lightCh(d),has=(...k)=>k.some(x=>x in s);
-  if(has('CurrentPositionLiftPercentage','CurrentPositionLift','ShutterLift'))return'shutter';
-  if(has('OccupiedHeatingSetpoint','TempTarget','ThSetpoint'))return'thermostat';
+  if(has('CurrentPositionLiftPercentage','CurrentPositionLift','ShutterLift')||reShutter.test(m))return'shutter';
+  if(has('OccupiedHeatingSetpoint','TempTarget','ThSetpoint','TuyaTempTarget','Heating',...Object.keys(MODE))||reThermo.test(m))return'thermostat';
   if(d.remote)return'remote';
   if(ch>0||(has('Dimmer')&&(has('CT','ColorMode','RGB','Hue')||/bulb|light|lamp|led|gu10|e27|e14/.test(m))))return'light';
   if(has('Contact'))return'contact';if(has('Water'))return'water';if(has('Fire','CO','Panic','GlassBreak'))return'alarm';if(has('Occupancy','Movement'))return'motion';
@@ -388,7 +394,7 @@ function handle(o,stat,retain,seg){
 const errIt=s=>({'Unknown device':'dispositivo sconosciuto','Unknown source device':'dispositivo di origine sconosciuto','Invalid JSON':'JSON non valido','Zigbee not started':'la rete Zigbee non è ancora avviata','Missing endpoint':'endpoint mancante','Unknown dest device':'destinazione sconosciuta','Unknown source IEEE address':'indirizzo IEEE di origine sconosciuto','Unknown dest IEEE address':'indirizzo IEEE di destinazione sconosciuto'}[s]||s);
 function each(v,t,r){if(sid(v.Device))return merge(dev(sid(v.Device)),v,t,r);for(const k in v)if(isObj(v[k])&&sid(v[k].Device||k))merge(dev(sid(v[k].Device||k)),v[k],t,r)}
 const REMOTE=/^(0005|0006|0008|0300|0102|F021|FCCC)!/i;
-const SKIP=/^(Device|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Manufacturer|Reachable|LastSeen|LastSeenEpoch|BatteryLastSeenEpoch|LinkQuality|HueEmulation|Matter|Light|ReadConfig|(Get|Add|Remove)Group.*|ZoneStatusChange|RGBb|PressureUnit)$/;
+const SKIP=/^(Device|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Manufacturer|Reachable|LastSeen|LastSeenEpoch|BatteryLastSeenEpoch|LinkQuality|HueEmulation|Matter|Light|ReadConfig|(Get|Add|Remove)Group.*|ZoneStatusChange|TRVWindowOpen|TuyaWindowDetection|EurotronicHostFlags|ThermostatRunningMode|ThermostatRunningState|RGBb|PressureUnit)$/;
 function merge(d,o,t,retain){
   if(d.id==='0x0000'){S.devs.delete(d.id);return}
   const live=t==='ZbReceived';
@@ -407,15 +413,26 @@ function merge(d,o,t,retain){
   if('RemoveGroupStatus'in o&&ok.includes(o.RemoveGroupStatus))g=cur.filter(x=>x!==o.RemoveGroup);
   if(g){S.meta.members[mkey(d)]=g;for(const x of g)S.meta.groups[x]??={name:''};saveMeta()}
   /* comandi inviati da un telecomando: non sono lo stato del dispositivo */
-  if(Object.keys(o).some(k=>REMOTE.test(k))){d.remote=true;const a=Object.keys(o).filter(k=>!SKIP.test(k)&&!/[!<_?]/.test(k)&&k!=='BatteryPercentage').map(k=>k==='Power'?['Off','On','Toggle'][+o[k]]??k:k+(o[k]===true?'':' '+o[k]));d.action={x:a.join(', ')||'Comando',at:Date.now(),ep:o.Endpoint};return}
+  const ctc=reContact.test(d.model);if(Object.keys(o).some(k=>REMOTE.test(k))&&!ctc){d.remote=true;const a=Object.keys(o).filter(k=>!SKIP.test(k)&&!/[!<_?]/.test(k)&&k!=='BatteryPercentage').map(k=>k==='Power'?['Off','On','Toggle'][+o[k]]??k:k+(o[k]===true?'':' '+o[k]));d.action={x:a.join(', ')||'Comando',at:Date.now(),ep:o.Endpoint};return}
   for(const k in o){if(SKIP.test(k)||k==='BatteryPercentage'||/[!<?]/.test(k))continue;let v=o[k];const key=d.id+'|'+k;
     if(pend.has(key)){if(!live)continue;const q=pend.get(key);if(!q.ep||q.ep===o.Endpoint){q.t.forEach(clearTimeout);pend.delete(key)}}
     const m=/^Power(\d+)$/.exec(k);if(m){d.ep[+m[1]]=v;if(+m[1]===(d.eps[0]||1))d.st.Power=v;continue}
     if(k==='Power'&&live&&o.Endpoint){d.ep[o.Endpoint]=v;if(d.eps.length>1&&o.Endpoint!==d.eps[0]&&d.cfg.filter(c=>c[0]==='O').length>1)continue}
     d.st[k]=v}
+  thermo(d,o);if(ctc&&'Power'in o&&!('Contact'in o)){d.st.Contact=+!!o.Power;delete d.st.Power}
   if(('X'in o||'Hue'in o)&&!('RGB'in o))delete d.st.RGB;
-  if(o.ZoneStatus!=null){const c=d.cfg.map(x=>/^A[0-9A-F]{2}\.([0-9A-F])$/i.exec(x)).find(Boolean),n=c?parseInt(c[1],16):ZT[d.st.ZoneType];if(ZA[n]&&!(ZA[n]in o))d.st[ZA[n]]=o.ZoneStatus&1}
+const zs_=o.ZoneStatus??o.ZoneStatusChange;if(typeof zs_==='number'){const c=d.cfg.map(x=>/^A[0-9A-F]{2}\.([0-9A-F])$/i.exec(x)).find(Boolean),n=c&&parseInt(c[1],16)||ZT[d.st.ZoneType]||(ctc?2:0);if(ZA[n]){if(!(ZA[n]in o))d.st[ZA[n]]=zs_&1}else if(live&&!retain&&!Object.values(ZA).some(k=>k in d.st)&&(d.zq=(d.zq||0)+1)<4)cmd('ZbSend',{Device:d.id,Read:{ZoneType:true}})}
+  probe(d)
 }
+/* i messaggi in tempo reale e ZbInfo usano nomi diversi per la stessa temperatura impostata */
+function thermo(d,o){const s=d.st;for(const k of['OccupiedHeatingSetpoint','TuyaTempTarget','TempTarget'])if(typeof o[k]==='number'){s.TempTarget=o[k];if(k==='TuyaTempTarget')d.tuya=true;if(k!=='TempTarget')delete s[k];break}
+  for(const k of['PIHeatingDemand','ThSetpoint','TuyaValvePosition'])if(k in o){if(k!=='ThSetpoint')delete s[k];s.ThSetpoint=o[k];break}
+  const r=o['0201/0029']??o.ThermostatRunningState;if(r!=null&&!isNaN(Number(r)))s.Heating=Number(r)&1;else if(o.ThermostatRunningMode!=null)s.Heating=+(o.ThermostatRunningMode===4);delete s['0201/0029'];
+  for(const k of['TRVWindowOpen','TuyaWindowDetection'])if(k in o)s.WindowOpen=+!!o[k];if('EurotronicHostFlags'in o&&!('TRVWindowOpen'in o))s.WindowOpen=0}
+const isTuya=d=>d.tuya||/^ts0601$/i.test(d.model);
+/* modo, stato e posizione non sono in ZbInfo: si chiedono al dispositivo, che a batteria risponde solo da sveglio */
+const TH={Cluster:0x201,Read:[0,18,28,41]};
+function probe(d){const k=kind(d),n=Date.now();if((d.pn||0)>=5||n-(d.pt||0)<60000)return;let q;if(k==='thermostat'&&!isTuya(d)&&(!('SystemMode'in d.st)||d.st.TempTarget==null))q=TH;else if(k==='shutter'&&!('CurrentPositionLiftPercentage'in d.st))q={Read:{CurrentPositionLiftPercentage:true}};if(q){d.pn=(d.pn||0)+1;d.pt=n;cmd('ZbSend',{Device:d.id,...q})}}
 function onState(v){const id=sid(v.ShortAddr||v.Device);
   if(v.Status===20)S.join.until=0;
   if(v.Status===21||v.Status===22){if(S.join.until<Date.now())S.join.items={};S.join.until=Date.now()+60000}
@@ -433,7 +450,7 @@ function setAttr(d,k,v,send,ep){ // aggiorna subito, poi verifica che il disposi
   const slow=k==='CurrentPositionLiftPercentage';
   pend.set(key,{old,ep,t:[setTimeout(()=>rd(d,[k],ep),slow?12000:2500),setTimeout(()=>{pend.delete(key);if(ep){d.ep[ep]=old;if(ep===d.eps[0])d.st[k]=old}else if(old===undefined)delete d.st[k];else d.st[k]=old;toast(`${label(d)} non ha confermato il comando`,1);draw()},slow?20000:7000)]});draw()}
 function refresh(d){const c=caps(d),s=d.st,R=[];if(c.eps.length)c.eps.forEach(e=>R.push([['Power'],e]));if(c.dim)R.push([['Dimmer']]);if(c.color)R.push([['Hue','Sat','X','Y','CT','ColorMode']]);else if(c.ct)R.push([['CT','ColorMode']]);
-  if(c.shutter)R.push([['CurrentPositionLiftPercentage']]);if(c.heat)R.push([['LocalTemperature','OccupiedHeatingSetpoint']]);for(const k of['Temperature','Humidity','Pressure','Illuminance'])if(k in s)R.push([[k]]);if('ActivePower'in s)R.push([['ActivePower','RMSVoltage']]);if(d.batt!=null)R.push([['BatteryPercentage']]);
+  if(c.shutter)R.push([['CurrentPositionLiftPercentage']]);if(c.heat&&!isTuya(d))cmd('ZbSend',{Device:d.id,...TH});for(const k of['Temperature','Humidity','Pressure','Illuminance'])if(k in s)R.push([[k]]);if('ActivePower'in s)R.push([['ActivePower','RMSVoltage']]);if(d.batt!=null)R.push([['BatteryPercentage']]);
   for(const[a,e]of R)cmd('ZbSend',{Device:d.id,...(e?{Endpoint:e}:{}),Read:Object.fromEntries(a.map(k=>[k,true]))});cmd('ZbInfo',d.id);toast(d.batt!=null?'Lettura richiesta. Se il dispositivo dorme, sveglialo premendo il suo tasto.':'Lettura richiesta')}
 function toast(m,bad){const e=document.createElement('div');if(bad)e.className='bad';e.textContent=m;const b=$('#toasts');b.append(e);if(b.children.length>4)b.firstChild.remove();if(b.showPopover){try{b.hidePopover()}catch{}try{b.showPopover()}catch{}}setTimeout(()=>e.remove(),bad?7000:3500)}
 
@@ -476,9 +493,10 @@ function controls(d,full){
   if(c.ct)h('Bianco',`<input class="ct" type="range" min="153" max="500" value="${s.CT||350}" ${dd} data-ch="ct" data-in="k" aria-label="Temperatura colore ${esc(label(d))}">`,s.CT?fmt('CT',s.CT):'');
   if(c.color)h('Colore','<span></span>',`<input type="color" value="${rgbOf(s)}" ${dd} data-ch="color" aria-label="Colore ${esc(label(d))}">`);
   if(c.shutter){const p=s.CurrentPositionLiftPercentage;o.push(`<div class="row"><button class="btn" data-a="sh" data-v="ShutterOpen" data-d="${d.id}">Apri</button><button class="btn" data-a="sh" data-v="ShutterStop" data-d="${d.id}">Ferma</button><button class="btn" data-a="sh" data-v="ShutterClose" data-d="${d.id}">Chiudi</button></div>`);h('Chiusura',`<input type="range" min="0" max="100" value="${p??0}" ${dd} data-ch="lift" data-in="p" aria-label="Chiusura ${esc(label(d))}">`,p!=null?p+' %':'')}
-  if(c.heat){const t=s.OccupiedHeatingSetpoint??s.TempTarget;h('Impostata',`<input type="range" min="5" max="30" step="0.5" value="${t??20}" ${dd} data-ch="heat" data-in="c" aria-label="Temperatura impostata ${esc(label(d))}">`,t!=null?nf(t,1)+' °C':'')}
+  if(c.heat){const t=s.TempTarget;h('Impostata',`<input type="range" min="5" max="30" step="0.5" value="${t??20}" ${dd} data-ch="heat" data-in="c" aria-label="Temperatura impostata ${esc(label(d))}">`,t!=null?nf(t,1)+' °C':'');
+    for(const k in MODE)if(k in s)h(MODE[k][0],`<select ${dd} data-ch="mode" data-m="${k}" aria-label="${MODE[k][0]} ${esc(label(d))}">${MODE[k][1][s[k]]==null?`<option selected value="">Valore ${esc(s[k])}</option>`:''}${opt(MODE[k][1],s[k])}</select>`)}
   return o.join('')}
-const HIDE=/^(Power|Dimmer|CT|X|Y|Hue|Sat|RGB|ColorMode|ZoneStatus|ZoneType|CurrentPositionLiftPercentage|OccupiedHeatingSetpoint|TempTarget)$/;
+const HIDE=/^(Power|Dimmer|CT|X|Y|Hue|Sat|RGB|ColorMode|ZoneStatus|ZoneType|CurrentPositionLiftPercentage|OccupiedHeatingSetpoint|TempTarget|SystemMode|TuyaPreset|TuyaForceMode)$/;
 function values(d,all){const o=[];if(d.action)o.push(`<div><span class="mut">Ultimo comando</span><b>${esc(d.action.x)} <span class="mut sm">${ago(d.action.at)}</span></b></div>`);
   for(const k in d.st)if(!HIDE.test(k)&&(A[k]||all&&!/^[0-9A-F]{4}_/i.test(k)))o.push(`<div><span class="mut">${esc(A[k]?.[0]||k)}</span><b class="num ${ALR.test(k)&&d.st[k]?'bad':''}">${fmt(k,d.st[k])}</b></div>`);
   return o.length?`<div class="vals">${o.join('')}</div>`:''}
@@ -605,7 +623,8 @@ const Ch={
  dim(e){const d=G(e.dataset.d);setAttr(d,'Dimmer',+e.value,{Dimmer:+e.value});d.st.Power=1},ct(e){setAttr(G(e.dataset.d),'CT',+e.value,{CT:+e.value})},
  color(e){const d=G(e.dataset.d),[x,y]=xyOf(e.value);d.st.RGB=e.value.slice(1);zs(d,{Send:{Color:x+','+y}})},
  lift(e){setAttr(G(e.dataset.d),'CurrentPositionLiftPercentage',+e.value,{ShutterLift:+e.value})},
- heat(e){const d=G(e.dataset.d),v=+e.value;d.st.OccupiedHeatingSetpoint=v;zs(d,{Write:{OccupiedHeatingSetpoint:v}});setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2000)},
+ heat(e){const d=G(e.dataset.d),v=+e.value;d.st.TempTarget=v;zs(d,{Write:{[isTuya(d)?'TuyaTempTarget':'OccupiedHeatingSetpoint']:v}});if(!isTuya(d))setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2000)},
+ mode(e){const d=G(e.dataset.d),k=e.dataset.m;if(e.value==='')return;d.st[k]=+e.value;zs(d,{Write:{[k]:+e.value}});if(k==='SystemMode')setTimeout(()=>zs(d,TH),2000);e.blur()},
  gdim(e){user('ZbSend',{Group:+e.dataset.g,Send:{Dimmer:+e.value}});after(e.dataset.g,'Dimmer')},gct(e){user('ZbSend',{Group:+e.dataset.g,Send:{CT:+e.value}});after(e.dataset.g,'CT')},
  gadd(e){if(e.value)zs(G(e.value),{Send:{AddGroup:+e.dataset.g}});e.value='';e.blur()},gadd2(e){if(e.value)zs(G(e.dataset.d),{Send:{AddGroup:+e.value}});e.value='';e.blur()},
  kind(e){S.kind=e.value;e.blur()},type(e){const k=mkey(G(e.dataset.d));if(e.value)S.meta.types[k]=e.value;else delete S.meta.types[k];e.blur();saveMeta()},
