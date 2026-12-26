@@ -77,6 +77,7 @@ dialog>div{padding:20px;display:grid;gap:16px}dialog>div>*{min-width:0}
 .empty{padding:44px 16px;text-align:center;display:grid;gap:12px;justify-items:center;color:var(--mut)}.empty h2{color:var(--ink)}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--mut);flex:none}.dot.g{background:var(--ok)}.dot.r{background:var(--bad)}.dot.y{background:var(--acc)}
 details summary{cursor:pointer}
+.where{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}.where label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--ln);border-radius:10px;padding:12px;cursor:pointer}.where label.sel{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.where input{margin-top:3px;width:17px;height:17px;accent-color:var(--acc);flex:none}
 .crono{display:grid;gap:5px;user-select:none;-webkit-user-select:none}.cr,.ch{display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:center;font-size:13px}.ch>div{position:relative;height:18px;margin-right:0;color:var(--mut);font-size:12px}.ch>div>span{position:absolute;transform:translateX(-50%)}.ch>div>span:first-child{transform:none}.ch>div>span:last-child{transform:translateX(-100%)}
 .cr>div{display:flex;height:36px;touch-action:pan-y;cursor:crosshair;background:var(--sf2);border-radius:4px;overflow:hidden}.cr i{flex:1;min-width:0;background:linear-gradient(var(--c),var(--c)) bottom/100% var(--h) no-repeat}.cr i:nth-child(6n+1):not(:first-child){box-shadow:inset 1px 0 var(--ln)}.cr i.now{box-shadow:inset 0 0 0 2px var(--ink)}
 .l1{--c:#4f86b8;--h:34%}.l2{--c:#6fa36a;--h:64%}.l3{--c:var(--acc);--h:100%}.key{width:13px;height:13px;border-radius:3px;background:var(--c);flex:none}
@@ -114,7 +115,7 @@ safe-buffer/index.js:
 </script>
 <script>
 /* Simulatore di un bridge Tasmota Zigbee: usato dalla modalità demo. Riproduce i formati JSON del firmware. */
-function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
+function createSim(emit,opt={}){ // emit(kind:'stat'|'tele', suffix, object)
   const now=()=>Math.floor(Date.now()/1000),dev=[];
   const add=(Device,Name,IEEEAddr,ModelId,Manufacturer,Endpoints,Config,st,lqi,x={})=>dev.push({Device,Name,IEEEAddr,ModelId,Manufacturer,Endpoints,Config,st,lqi,seen:now()-(x.ago||20),reach:x.reach!==false,batt:x.batt,role:x.role||(x.batt!=null?'Device':'Router'),parent:x.parent||'0x0000',groups:x.groups||[],binds:x.binds||[]});
   add('0xECD0','Lampada studio','0x90FD9FFFFE03B051','TRADFRI bulb E27 WS opal 980lm','IKEA of Sweden',[1],['O01','L01.2'],{Power:1,Dimmer:160,CT:350,ColorMode:2},142,{groups:[100]});
@@ -125,11 +126,11 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
   add('0x128F','Movimento corridoio','0x00158D0002AB3177','SNZB-03','eWeLink',[1],['A01.1','I01'],{Occupancy:0,ZoneType:13,Illuminance:140},120,{batt:54,parent:'0xECD0'});
   add('0x3476','Telecomando divano','0x000D6FFFFE8A11C2','TRADFRI on/off switch','IKEA of Sweden',[1],[],{},75,{batt:34,ago:5400,binds:[{Cluster:'0x0006',Endpoint:1,ToGroup:100}]});
   add('0x4C21','Tapparella salotto','0xA4C138D2F0B1E8A4','TS130F','_TZ3000_vd43bbfq',[1],[],{CurrentPositionLiftPercentage:35},133);
-  add('0x71AA','Termostato bagno','0xCC86ECFFFE10D511','SPZB0001','Eurotronic',[1],['T01'],{LocalTemperature:21.3,OccupiedHeatingSetpoint:22,PIHeatingDemand:40,SystemMode:4,'0201/0029':1},54,{batt:72,parent:'0x8959'});
+  add('0x71AA','Termostato bagno','0xCC86ECFFFE10D511','SPZB0001','Eurotronic',[1],['T01'],{LocalTemperature:21.3,OccupiedHeatingSetpoint:22,PIHeatingDemand:40,SystemMode:4,'0201/0029':1,'0201/0021':42,'0201/0022':6,'0201/0025':0},54,{batt:72,parent:'0x8959'});
   add('0x7D02','Valvola camera','0xA4C13852A6E17B90','TS0601','_TZE200_ckud7u2l',[1],[],{LocalTemperature:19.5,TuyaTempTarget:20,TuyaPreset:2,TuyaValvePosition:15,TuyaWindowDetection:0},70,{batt:65});
   add('0xB03E','Interruttore scala','0x60A423FFFE5F9D10','TS0012','_TZ3000_jl7qyupf',[1,2],['O01','O02'],{Power:0},151);
   add('0x6E07','Perdita acqua','0x00158D0007C2D3E4','lumi.sensor_wleak.aq1','LUMI',[1],['A01.4'],{ZoneType:42,ZoneStatus:0,Water:0},0,{batt:91,reach:false,ago:93000});
-  const so={83:0,89:0,100:0,101:0,110:0,112:0,116:0,118:0,119:0,120:0,125:0};let join=null;const T=[];
+  const so={83:0,89:0,100:0,101:0,110:0,112:0,116:0,118:0,119:0,120:0,125:0};let join=null,tOn=0,tz=opt.tz||0;const RU={1:{t:'',on:0,once:0},2:{t:'',on:0,once:0},3:{t:'',on:0,once:0}},TI={};if(opt.rule1){RU[1].t=opt.rule1;RU[1].on=1}if(opt.timer1){TI[1]=opt.timer1}const T=[];
   const later=(f,ms)=>{const t=setTimeout(f,ms);T.push(t);if(T.length>400)T.splice(0,200)};
   const find=s=>{s=String(s??'').trim();return dev.find(d=>d.Device.toLowerCase()===s.toLowerCase()||d.Name===s||d.IEEEAddr===s)};
   const rec=(d,a,k='ZbReceived')=>{if(k==='ZbReceived'){d.seen=now();d.reach=true}emit('tele','SENSOR',{[k]:{[so[83]&&d.Name?d.Name:d.Device]:{Device:d.Device,...(d.Name?{Name:d.Name}:{}),...a,...(k==='ZbReceived'?{Endpoint:a.Endpoint||d.Endpoints[0],LinkQuality:d.lqi}:{})}}})};
@@ -143,6 +144,9 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
     const lc={};for(const k in p)lc[k.toLowerCase()]=p[k];
     const g=lc.group,t=g!=null?dev.filter(d=>d.groups.includes(+g)):[find(lc.device)];
     if(!t[0]&&g==null)return stat({ZbSend:'Unknown device'});done('ZbSend');
+    const w=/^0201!(\d\d)\/?(.*)$/.exec(typeof lc.send==='string'?lc.send:'');if(w){const d=t[0];return void later(()=>{if(!d.reach)return;if(d.Device!=='0x71AA')return emit('tele','SENSOR',{ZbResponse:{Device:d.Device,Command:'0201!'+w[1],Status:129,StatusMessage:'UNSUP_CLUSTER_COMMAND',Endpoint:1}});d.wk=d.wk||{};
+      if(w[1]==='01'){const m=parseInt(w[2].slice(2,4),16);for(let b=0;b<7;b++)if(m>>b&1)d.wk[b]=w[2]}
+      if(w[1]==='02'){const b=Math.log2(parseInt(w[2].slice(0,2),16)),x=d.wk[b];if(x)rec(d,{'0201?00':x.slice(0,2)+w[2].slice(0,2)+x.slice(4)})}if(w[1]==='03')d.wk={}},200)}
     for(const d of t)later(()=>{
       if(!d.reach)return;
       const s=lc.send,r={};
@@ -157,7 +161,7 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
         else if(k==='GetAllGroups')Object.assign(r,{'0004<02':'FF00',GetGroupCapacity:255,GetGroupCount:d.groups.length,GetGroup:[...d.groups]});
       }}
       if(lc.write){if('SystemMode'in lc.write)d.st['0201/0029']=+(lc.write.SystemMode===4);Object.assign(d.st,lc.write);Object.assign(r,lc.write)}
-      if(Array.isArray(lc.read)){const N={0:'LocalTemperature',18:'OccupiedHeatingSetpoint',28:'SystemMode',41:'0201/0029'};if(+lc.cluster===513)for(const a of lc.read)if(N[a]in d.st)r[N[a]]=d.st[N[a]]}else if(lc.read)for(const k in lc.read)if(k==='Power'&&lc.endpoint){r.Power=(d.epw||{})[lc.endpoint]??0;r.Endpoint=lc.endpoint}else if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
+      if(Array.isArray(lc.read)){const N={0:'LocalTemperature',18:'OccupiedHeatingSetpoint',28:'SystemMode',41:'0201/0029',33:'0201/0021',34:'0201/0022',37:'0201/0025'};if(+lc.cluster===513)for(const a of lc.read)if(N[a]in d.st)r[N[a]]=d.st[N[a]]}else if(lc.read)for(const k in lc.read)if(k==='Power'&&lc.endpoint){r.Power=(d.epw||{})[lc.endpoint]??0;r.Endpoint=lc.endpoint}else if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
       if(lc.readconfig)r.ReadConfig=Object.fromEntries(Object.keys(lc.readconfig).map(k=>[k,(d.rc||{})[k]||{MinInterval:1,MaxInterval:3600,ReportableChange:0}]));
       if(lc.config){d.rc={...d.rc,...lc.config};emit('tele','SENSOR',{ZbResponse:{Device:d.Device,Name:d.Name,Command:'0006_06',Status:0,StatusMessage:'SUCCESS'}});return}
       if(Object.keys(r).length)rec(d,r);
@@ -168,13 +172,18 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
     const c=cmd.toLowerCase(),so_=c.match(/^setoption(\d+)$/),d=find(p.split(',')[0]);
     const need=()=>{if(!d){stat({[cmd]:'Unknown device'});return 1}};
     if(so_){if(p!=='')so[so_[1]]=/^(1|on)$/i.test(p)?1:0;return stat({['SetOption'+so_[1]]:so[so_[1]]?'ON':'OFF'})}
+    const ru=c.match(/^rule([1-3])$/),ti=c.match(/^timer(\d+)$/),tj=i=>({Enable:0,Mode:0,Time:'00:00',Window:0,Days:'0000000',Repeat:0,Action:0,...TI[i]});
+    if(ru){const x=RU[ru[1]];if(/^\d+$/.test(p)){const n=+p;if(n<2)x.on=n;else if(n===4||n===5)x.once=n-4}else if(p==='"')x.t='';else if(p){if(p.length>=511&&!/^\+/.test(p))return stat({[cmd]:x.t});x.t=p}return stat({[cmd]:{State:x.on?'ON':'OFF',Once:x.once?'ON':'OFF',StopOnError:'OFF',Length:x.t.length,Free:511-x.t.length,Rules:x.t}})}
+    if(ti){if(p==='0')delete TI[ti[1]];else if(j){const e={...tj(ti[1]),...j,Action:3};e.Days=[...String(e.Days)].map(x=>x==='-'||x==='0'?0:1).join('');TI[ti[1]]=e}return stat({['Timer'+ti[1]]:tj(ti[1])})}
+    if(c==='timers'){if(p!=='')tOn=+p;return stat({Timers:tOn?'ON':'OFF',...Object.fromEntries(Array.from({length:16},(_,i)=>['Timer'+(i+1),tj(i+1)]))})}
     switch(c){
-      case'status':{const n=p;if(n==='2')emit('stat','STATUS2',{StatusFWR:{Version:'14.4.1(zbbridge)',Hardware:'ESP8266EX'}});if(n==='5')emit('stat','STATUS5',{StatusNET:{Hostname:'zbbridge-demo',IPAddress:'192.168.1.50'}});if(n==='11')emit('stat','STATUS11',{StatusSTS:{Uptime:'12T04:31:10',Wifi:{RSSI:78,Signal:-61}}});return}
+      case'status':{const n=p;if(n==='7'){const d=new Date(Date.now()+tz*6e4),q=x=>String(x).padStart(2,'0');return emit('stat','STATUS7',{StatusTIM:{UTC:'',Local:`${d.getFullYear()}-${q(d.getMonth()+1)}-${q(d.getDate())}T${q(d.getHours())}:${q(d.getMinutes())}:${q(d.getSeconds())}`,Timezone:tz?'+00:00':99}})}if(n==='2')emit('stat','STATUS2',{StatusFWR:{Version:'14.4.1(zbbridge)',Hardware:'ESP8266EX'}});if(n==='5')emit('stat','STATUS5',{StatusNET:{Hostname:'zbbridge-demo',IPAddress:'192.168.1.50'}});if(n==='11')emit('stat','STATUS11',{StatusSTS:{Uptime:'12T04:31:10',Wifi:{RSSI:78,Signal:-61}}});return}
       case'zbstatus0':return stat({ZbStatus0:{Device:'0x0000',IEEEAddr:'0x00124B0026B684E4',TotalDevices:dev.length}});
       case'zbstatus':case'zbstatus1':return stat({ZbStatus1:(p?[d]:dev).map(d=>({Device:d.Device,...(d.Name?{Name:d.Name}:{})}))});
       case'zbstatus2':if(need())return;return stat({ZbStatus2:[{Device:d.Device,Name:d.Name,...base(d)}]});
       case'zbinfo':if(p){if(need())return;info(d)}else dev.forEach(info);return done('ZbInfo');
       case'zbconfig':return stat({ZbConfig:{Channel:20,PanID:'0x1A63',ExtPanID:'0xCCCCCCCC1A63CCCC',KeyL:'0x1122334455667788',KeyH:'0x99AABBCCDDEEFF00',TxRadio:20}});
+      case'backlog0':case'backlog':if(/Timezone 99/i.test(p))tz=0;return;
       case'zbname':if(need())return;d.Name=p.split(',')[1]||'';return stat({[d.Device]:{Name:d.Name}});
       case'zbsend':return j?send(j):stat({ZbSend:'Invalid JSON'});
       case'zbping':if(need())return;done('ZbPing');if(d.reach)later(()=>emit('tele','SENSOR',{ZbPing:{Device:d.Device,IEEEAddr:d.IEEEAddr,Name:d.Name}}),200);return;
@@ -208,7 +217,7 @@ function createSim(emit){ // emit(kind:'stat'|'tele', suffix, object)
     case'0x8F20':s.Contact=+!s.Contact;s.ZoneStatus=s.Contact;rec(pick,{'0500!00':'010000FF0000',ZoneStatusChange:s.Contact,Contact:s.Contact});break;
     case'0x3476':rec(pick,{'0006!02':'',Power:2,Group:100});break;
     case'0x71AA':s.LocalTemperature=+(21+Math.random()).toFixed(1);rec(pick,{LocalTemperature:s.LocalTemperature})}},4000);
-  return{handle,stop(){clearInterval(tick);T.forEach(clearTimeout)}}
+  return{handle,state:{RU,TI,dev,get on(){return tOn}},stop(){clearInterval(tick);T.forEach(clearTimeout)}}
 }
 if(typeof module!=='undefined')module.exports=createSim;
 </script>
@@ -271,7 +280,7 @@ function patch(a,b){
 
 /* ===== Stato ===== */
 const S={conn:{url:'',user:'',topic:'',ft:'%prefix%/%topic%/',pf:'cmnd,stat,tele',...store.get('conn',{})},status:'off',err:'',lwt:null,answered:false,since:0,
- bridge:{},coord:null,cfg:null,so:{},devs:new Map(),found:{},meta:{groups:{},types:{},members:{}},binds:{},rcfg:{},sched:{},draft:{},exec:null,brush:2,log:[],pause:false,
+ bridge:{},coord:null,cfg:null,so:{},devs:new Map(),found:{},meta:{groups:{},types:{},members:{}},binds:{},rcfg:{},sched:{},draft:{},exec:null,br:null,zc:{},busy:'',brush:2,log:[],pause:false,
  join:{until:0,items:{}},map:{nodes:{},edges:{},run:0,done:0,total:0,at:0},modal:null,q:'',kind:'',sort:['name',1],logq:'',keys:false,theme:store.get('theme','')};
 let client=null,sim=null,queue=[],qt=null,pend=new Map(),listReq=0,backup=null;
 
@@ -330,7 +339,7 @@ function fmt(k,v){
 /* ===== Connessione MQTT ===== */
 const base=(i,t=S.conn.topic)=>{const p=(S.conn.pf||'cmnd,stat,tele').split(',')[i].trim();let f=(S.conn.ft||'%prefix%/%topic%/').replace('%prefix%',p).replace('%topic%',t);return f.endsWith('/')?f:f+'/'};
 const metaTopic=()=>'tasmota-zigbee-ui/'+S.conn.topic;
-function reset(){S.devs.clear();S.found={};S.bridge={};S.coord=S.cfg=S.lwt=null;S.so={};S.binds={};S.rcfg={};S.meta={groups:{},types:{},members:{}};S.sched={};S.draft={};S.exec=null;S.log=[];S.answered=false;S.err='';S.join={until:0,items:{}};S.map={nodes:{},edges:{},run:0,done:0,total:0,at:0};queue=[];pend.forEach(p=>p.t.forEach(clearTimeout));pend.clear();listReq=0}
+function reset(){S.devs.clear();S.found={};S.bridge={};S.coord=S.cfg=S.lwt=null;S.so={};S.binds={};S.rcfg={};S.meta={groups:{},types:{},members:{}};S.sched={};S.draft={};S.exec=null;S.br=null;S.zc={};S.busy='';S.log=[];S.answered=false;S.err='';S.join={until:0,items:{}};S.map={nodes:{},edges:{},run:0,done:0,total:0,at:0};queue=[];pend.forEach(p=>p.t.forEach(clearTimeout));pend.clear();listReq=0}
 function disconnect(){if(client){const c=client;client=null;c.end(true)}if(sim){sim.stop();sim=null}S.status='off';reset()}
 function connect(pass){
   disconnect();const c=S.conn;S.status='connecting';draw();
@@ -362,7 +371,7 @@ function onMsg(topic,p,retain){
   if(S.status==='choose'){for(const t in S.found)if(topic===S.found[t].rx){try{const o=JSON.parse(p);if(o.ZbStatus0){S.found[t].zb=o.ZbStatus0;draw()}}catch{}}return}
   if(topic===metaTopic()){try{const m=JSON.parse(p);if(isObj(m))S.meta={groups:m.groups||{},types:m.types||{},members:m.members||{}}}catch{}return draw()}
   if(topic.startsWith(metaTopic()+'/')){const x=topic.slice(metaTopic().length+1);let o=null;try{o=JSON.parse(p)}catch{}
-    if(x==='plugin')S.exec=isObj(o)?o:null;else if(x.startsWith('sched/')){const k=x.slice(6);if(okSched(o))S.sched[k]=o;else delete S.sched[k]}return draw()}
+    if(x==='plugin')S.exec=isObj(o)?o:null;else{const m=/^(sched|crono)\/(.+)$/.exec(x);if(m){const k=m[2],dz=m[1]==='sched';if(okSched(o))S.sched[k]=norm({...o,by:dz?'d':o.by});else if(S.sched[k]&&(S.sched[k].by==='d')===dz)delete S.sched[k]}}return draw()}
   log('←',topic,p);
   if(topic===base(2)+'LWT'){S.lwt=p;return draw()}
   let o;try{o=JSON.parse(p)}catch{return draw()}
@@ -385,13 +394,14 @@ function handle(o,stat,retain,seg){
       case'ZbBindState':{const id=sid(v.Device);if(!id)break;const b=v.Start>1&&S.binds[id]?S.binds[id].list:[];S.binds[id]={at:Date.now(),list:b.concat(v.Bindings||[]),err:v.Status?v.StatusMessage:''};break}
       case'ZbBind':case'ZbUnbind':{const d=S.devs.get(sid(v.Device));toast(v.Status===0?`${k==='ZbBind'?'Binding creato':'Binding rimosso'} su ${label(d)||v.Device}`:`Binding non riuscito: ${v.StatusMessage}`,v.Status!==0);if(d)user('ZbBindState',d.id);break}
       case'ZbPing':{const d=S.devs.get(sid(v.Device));if(d){d.reach=true;d.seen=Date.now();d.ieee=v.IEEEAddr||d.ieee;if(d.ping){d.ping=0;toast(`${label(d)} risponde`)}}break}
-      case'ZbResponse':{const d=S.devs.get(sid(v.Device));if(d){d.seen=Date.now();d.reach=true}if(v.Status)toast(`${label(d)||v.Device}: ${v.StatusMessage||'errore '+v.Status}`,1);
+      case'ZbResponse':{const d=S.devs.get(sid(v.Device));if(d){d.seen=Date.now();d.reach=true}if(v.Status&&d&&/^0201!0[123]$/.test(v.Command||'')){(S.zc[mkey(d)]??={got:{}}).err=v.StatusMessage||'errore '+v.Status}else if(v.Status)toast(`${label(d)||v.Device}: ${v.StatusMessage||'errore '+v.Status}`,1);
         else if(d&&v.Command==='0004!04'){S.meta.members[mkey(d)]=[];saveMeta()}else if(d&&/_06$/.test(v.Command||''))toast(`${label(d)}: reporting configurato`);break}
       case'ZbConfirm':if(v.Status)toast(`Invio non riuscito: ${v.StatusMessage}`,1);break;
       case'StatusFWR':S.bridge.ver=v.Version;S.bridge.hw=v.Hardware;break;case'StatusNET':S.bridge.ip=v.IPAddress;S.bridge.host=v.Hostname;break;
       case'StatusSTS':S.bridge.up=v.Uptime;S.bridge.wifi=v.Wifi?.RSSI;break;case'Uptime':S.bridge.up=v;break;case'Wifi':S.bridge.wifi=v?.RSSI;break;
       case'Command':if(stat&&v==='Unknown'&&!S.answered)S.err='Il dispositivo Tasmota risponde, ma il suo firmware non riconosce i comandi Zigbee.';break;
-      default:if(/^SetOption\d+$/.test(k))S.so[k.slice(9)]=v==='ON'||v===1;
+      case'StatusTIM':if(S.br){S.br.local=v.Local;S.br.lat=Date.now()}break;
+      default:if(bridgeMsg(k,v,o))break;if(/^SetOption\d+$/.test(k))S.so[k.slice(9)]=v==='ON'||v===1;
     }}
   /* formati senza prefisso: SetOption100, 118 e 119 */
   if(!stat){const t=seg==='ZbInfo'?'ZbInfo':'ZbReceived';if(sid(o.Device))merge(dev(sid(o.Device)),o,t,retain);else if(!Object.keys(o).some(k=>k.startsWith('Zb')))each(o,t,retain)}
@@ -403,6 +413,7 @@ const SKIP=/^(Device|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Man
 function merge(d,o,t,retain){
   if(d.id==='0x0000'){S.devs.delete(d.id);return}
   const live=t==='ZbReceived';
+  for(const k of['0201?00','0201!00'])if(typeof o[k]==='string')zclGot(d,o[k]);
   if(live){if(!retain){d.seen=Date.now();d.reach=true}if(o.Name&&!d.name&&!o.Endpoint)d.name=o.Name;else if(o.Name&&!d.name)d.name=o.Name}
   else if(t==='ZbInfo'){if('Name'in o)d.name=o.Name;if(o.Names)d.names=o.Names}
   if(o.IEEEAddr){for(const x of S.devs.values())if(x!==d&&x.ieee===o.IEEEAddr&&!/^0x0*$/.test(x.ieee))S.devs.delete(x.id);d.ieee=o.IEEEAddr}
@@ -461,27 +472,101 @@ function refresh(d){const c=caps(d),s=d.st,R=[];if(c.eps.length)c.eps.forEach(e=
 function toast(m,bad){const e=document.createElement('div');if(bad)e.className='bad';e.textContent=m;const b=$('#toasts');b.append(e);if(b.children.length>4)b.firstChild.remove();if(b.showPopover){try{b.hidePopover()}catch{}try{b.showPopover()}catch{}}setTimeout(()=>e.remove(),bad?7000:3500)}
 
 /* ===== Cronotermostato =====
-   Programma: {on, t:[t1,t2,t3], d:[7 stringhe da 48 cifre, da lunedì, una ogni mezz'ora], away:'AAAA-MM-GG'|null}
-   Salvato con retain in tasmota-zigbee-ui/<topic>/sched/<IEEE>. Lo esegue il plugin Domoticz (1.2.0 o successivo). */
+   Programma: {on, by, t:[t1,t2,t3], d:[7 stringhe da 48 cifre, da lunedì, una ogni mezz'ora], away:'AAAA-MM-GG'|null, hold}
+   by: 't' = Timer e Regole del bridge Tasmota, 'z' = programma settimanale Zigbee dentro il termostato, 'd' = plugin Domoticz.
+   La pagina ne tiene copia con retain: .../crono/<IEEE> per 't' e 'z', .../sched/<IEEE> per 'd' (letto dal plugin). */
 const DAY=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'],LV=['Ridotta','Risparmio','Comfort'];
+const BY={t:['Nel bridge Tasmota','Con i Timer e le Regole di Tasmota. Va bene per ogni termostato. Il bridge deve restare acceso.'],z:['Dentro il termostato','Il termostato segue il programma da solo, anche a bridge spento. Solo per i modelli con programma settimanale Zigbee standard.'],d:['In Domoticz','Lo esegue il plugin Domoticz, versione 1.2.0 o successiva.']};
 const okSched=o=>isObj(o)&&Array.isArray(o.t)&&o.t.length===3&&o.t.every(x=>typeof x==='number')&&Array.isArray(o.d)&&o.d.length===7&&o.d.every(x=>/^[123]{48}$/.test(x));
+const norm=o=>({on:!!o.on,by:BY[o.by]?o.by:'t',t:[...o.t],d:[...o.d],away:o.by==='d'&&o.away||null,hold:o.by==='t'&&!!o.hold});
 const hm=i=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00');
-const newSched=()=>{const w='1'.repeat(13)+'3'.repeat(4)+'2'.repeat(17)+'3'.repeat(11)+'1'.repeat(3),h='1'.repeat(16)+'3'.repeat(30)+'11';return{on:true,t:[16,18,20.5],d:[w,w,w,w,w,h,h],away:null}};
-const draftOf=d=>{const k=mkey(d);return S.draft[k]??=JSON.parse(JSON.stringify(S.sched[k]||newSched()))};
-const dirty=d=>{const k=mkey(d);return S.draft[k]&&JSON.stringify(S.draft[k])!==JSON.stringify(S.sched[k])};
+const newSched=()=>{const w='1'.repeat(13)+'3'.repeat(4)+'2'.repeat(17)+'3'.repeat(11)+'1'.repeat(3),h='1'.repeat(16)+'3'.repeat(30)+'11';return norm({on:true,by:'t',t:[16,18,20.5],d:[w,w,w,w,w,h,h]})};
+const draftOf=d=>{const k=mkey(d);return S.draft[k]??=norm(S.sched[k]||newSched())};
+const dirty=d=>{const k=mkey(d);return !S.sched[k]||S.draft[k]&&JSON.stringify(norm(S.draft[k]))!==JSON.stringify(S.sched[k])};
 const today=(n=new Date)=>`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
-function plan(o){const n=new Date,day=(n.getDay()+6)%7,i=n.getHours()*2+(n.getMinutes()>=30?1:0);if(o.away&&today()<=o.away)return{day,i,t:o.t[0],away:1};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(f,ms)=>{const e=Date.now()+ms;while(Date.now()<e){if(f())return true;await sleep(60)}return !!f()};
+function plan(o){const n=new Date,day=(n.getDay()+6)%7,i=n.getHours()*2+(n.getMinutes()>=30?1:0);if(o.hold||o.away&&today()<=o.away)return{day,i,t:o.t[0],away:1};
   const all=o.d.join(''),a=day*48+i,l=all[a];let j=1;while(j<336&&all[(a+j)%336]===l)j++;const b=(a+j)%336;return{day,i,l:+l-1,t:o.t[l-1],next:j<336?{day:Math.floor(b/48),i:b%48,t:o.t[all[b]-1]}:null}}
-function planText(o){if(!o)return'Nessun programma';if(!o.on)return'Programma spento';const p=plan(o);if(p.away)return`Assenza fino al ${o.away.split('-').reverse().join('/')}: ${nf(p.t,1)} °C`;
+function planText(o){if(!o)return'Nessun programma';if(!o.on)return'Programma spento';const p=plan(o);if(p.away)return`Assenza${o.away?' fino al '+o.away.split('-').reverse().join('/'):''}: ${nf(p.t,1)} °C`;
   return`${LV[p.l]}, ${nf(p.t,1)} °C`+(p.next?` fino alle ${hm(p.next.i)}${p.next.day!==p.day?' di '+DAY[p.next.day].toLowerCase():''}, poi ${nf(p.next.t,1)} °C`:'')}
-function execState(){ // chi esegue il programma, e con che orologio
-  if(sim)return['mut','Nella demo il programma non viene eseguito.'];const e=S.exec;
-  if(!e)return['warn','Nessuno sta eseguendo i programmi. Serve il plugin Domoticz “Tasmota Zigbee”, versione 1.2.0 o successiva, collegato a questo broker.'];
+const setAttrName=d=>isTuya(d)?'TuyaTempTarget':'OccupiedHeatingSetpoint';
+const byIeee=k=>list().find(d=>mkey(d)===k);
+
+/* --- Bridge: Timer + Regole. Si usano solo quelli liberi o già scritti da questa pagina --- */
+const RX_T=/ON Clock#Timer=(\d+) DO Backlog Event CT\d+=[^ ]*(?:;Event CT\d+=[^ ;]*)* ENDON/gi,RX_E=/ON Event#CT\d+ DO ZbSend \{.*?\}\} ENDON/gi;
+const mine=t=>!!t&&t.replace(RX_T,'').replace(RX_E,'').trim()==='';
+function bridgeMsg(k,v,o){const m=/^Rule([1-3])$/i.exec(k),b=S.br;if(!b)return false;
+  if(m){b.rules[m[1]]=isObj(v)?{on:v.State==='ON',once:v.Once==='ON',t:v.Rules??''}:{on:v==='ON',once:o.Once==='ON',t:o.Rules??''};return true}
+  if(/^Timer\d+$/.test(k)&&isObj(v)){b.timers[k.slice(5)]=v;return true}
+  if(/^Timers\d$/.test(k)&&isObj(v)){for(const x in v)bridgeMsg(x,v[x],o);return true}
+  if(k==='Timers'){b.tOn=v==='ON'||v===1;return true}return false}
+const brFull=b=>[1,2,3].every(i=>b.rules[i])&&Object.keys(b.timers).length>=16&&b.tOn!=null;
+let reading=null;
+function readBridge(){return reading??=(async()=>{const old=S.br;S.br={rules:{},timers:{},tOn:null,local:old?.local,lat:old?.lat};for(const c of['Rule1','Rule2','Rule3','Timers'])cmd(c);cmd('Status','7');const b=S.br,ok=await until(()=>brFull(b),9000);b.full=ok;if(!ok)b.err=Object.keys(b.rules).length||Object.keys(b.timers).length?'Lettura di Timer e Regole incompleta.':'Il bridge non risponde ai comandi Rule e Timers.';reading=null;draw();return ok})()}
+function compile(sc){const b=S.br,ours=[1,2,3].filter(i=>mine(b.rules[i].t)),used=new Set;ours.forEach(i=>{for(const m of b.rules[i].t.matchAll(RX_T))used.add(+m[1])});
+  const idle=x=>!x.Enable&&!x.Arm&&/^0?0:00$/.test(x.Time)&&!/[^0-]/.test(x.Days);
+  const fr=[1,2,3].filter(i=>!b.rules[i].t||ours.includes(i)),ft=Array.from({length:16},(_,i)=>i+1).filter(i=>used.has(i)||idle(b.timers[i]));
+  const P=Object.keys(sc).sort().filter(k=>sc[k].by==='t'&&sc[k].on&&!sc[k].hold&&byIeee(k)).map((k,i)=>({k,o:sc[k],d:byIeee(k),n:i+1,all:sc[k].d.join('')})),T=[];
+  for(let i=0;i<48;i++){const g={};for(let y=0;y<7;y++){const a=y*48+i,ev=P.map(p=>{const v=p.o.t[p.all[a]-1],w=p.o.t[p.all[(a+335)%336]-1];return v!==w?`Event CT${p.n}=${v}`:''}).filter(Boolean).join(';');if(ev)(g[ev]??=[]).push(y)}
+    for(const ev in g){const m=[0,0,0,0,0,0,0];g[ev].forEach(y=>m[(y+1)%7]=1);T.push({Time:hm(i),Days:m.join(''),ev})}}
+  const live=P.filter(p=>T.some(t=>t.ev.split(';').some(e=>e.startsWith(`Event CT${p.n}=`)))),parts=[...live.map(p=>`ON Event#CT${p.n} DO ZbSend {"Device":"${p.k}","Write":{"${setAttrName(p.d)}":%value%}} ENDON`),...T.map((t,i)=>`ON Clock#Timer=${ft[i]??0} DO Backlog ${t.ev} ENDON`)],R=[''];
+  for(const x of parts){const l=R.length-1;if((R[l]+' '+x).length<=505)R[l]=(R[l]+' '+x).trim();else R.push(x)}
+  const texts=R.filter(Boolean);let err='';
+  if(T.length>ft.length)err=`Servono ${T.length} timer, sul bridge ne sono liberi ${ft.length} su 16. Riduci le fasce, usa giorni uguali tra loro o orari comuni tra i termostati.`;
+  else if(texts.length>fr.length)err=`Servono ${texts.length} regole, sul bridge ne ${fr.length===1?'è libera':'sono libere'} ${fr.length} su 3.`;
+  return{err,need:T.length,free:ft.length,ours,used:[...used],T:T.map((t,i)=>({n:ft[i],...t})),R:texts.map((t,i)=>({n:fr[i],t})),foreign:Object.entries(b.timers).some(([n,x])=>!used.has(+n)&&(x.Enable||x.Arm))}}
+function matches(c){const b=S.br;return c.T.every(t=>{const x=b.timers[t.n];return x&&(x.Enable??x.Arm)&&x.Time.replace(/^(\d):/,'0$1:')===t.Time&&[...x.Days].map(q=>q==='-'||q==='0'?0:1).join('')===t.Days&&x.Repeat&&x.Action===3&&!x.Mode&&!x.Window})&&c.R.every(r=>b.rules[r.n].t.trim()===r.t&&b.rules[r.n].on&&!b.rules[r.n].once)&&(!c.T.length||b.tOn)&&c.ours.every(n=>c.R.some(r=>r.n===n))&&c.used.every(n=>c.T.some(t=>t.n===n))}
+async function applyBridge(sc,okTimers){
+  if(!await readBridge())return S.br.err;let c=compile(sc);if(c.err)return c.err;if(matches(c))return'';
+  if(c.T.length&&!S.br.tOn&&c.foreign&&!okTimers)return'TIMERS';
+  c.ours.forEach(n=>cmd('Rule'+n,'0'));
+  c.used.filter(n=>!c.T.some(t=>t.n===n)).forEach(n=>cmd('Timer'+n,'0'));
+  c.T.forEach(t=>cmd('Timer'+t.n,{Enable:1,Mode:0,Time:t.Time,Window:0,Days:t.Days,Repeat:1,Output:1,Action:3}));
+  c.ours.filter(n=>!c.R.some(r=>r.n===n)).forEach(n=>cmd('Rule'+n,'"'));
+  c.R.forEach(r=>{cmd('Rule'+r.n,r.t);cmd('Rule'+r.n,'4');cmd('Rule'+r.n,'1')});if(c.T.length&&!S.br.tOn)cmd('Timers','1');
+  await until(()=>!queue.length&&!qt,30000);await sleep(400);if(!await readBridge())return S.br.err;c=compile(sc);return matches(c)?'':'Il bridge non ha memorizzato il programma come previsto. Riprova.'}
+function brClock(){const b=S.br;if(!b?.local)return null;const m=/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(b.local);if(!m)return null;const l=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]);return{ok:Math.abs(l-b.lat)<240000,txt:m[4]+':'+m[5]}}
+
+/* --- Dentro il termostato: cluster 0x0201, comandi 01 (scrivi), 02 (leggi), 03 (cancella) --- */
+const h8=v=>v.toString(16).toUpperCase().padStart(2,'0'),h16=v=>h8(v&255)+h8(v>>8&255);
+const zclDay=(o,y)=>{const r=[];segs(o.d[y]).forEach(g=>{const v=Math.round(o.t[g.l]*100);if(!r.length||r[r.length-1][1]!==v)r.push([g.a*30,v])});return r};
+function zclGot(d,h){const z=S.zc[mkey(d)]??={got:{}},b=(h.match(/../g)||[]).map(x=>parseInt(x,16)),n=b[0],r=[];if(b.length<3+n*4)return;for(let i=0;i<n;i++){const q=3+i*4;r.push([b[q]|b[q+1]<<8,(b[q+2]|b[q+3]<<8)<<16>>16])}for(let i=0;i<7;i++)if(b[1]>>((i+1)%7)&1)z.got[i]=r;z.err=''}
+const zclOk=(k,o)=>[0,1,2,3,4,5,6].filter(y=>JSON.stringify(S.zc[k]?.got[y])===JSON.stringify(zclDay(o,y))).length;
+async function readZcl(d){const k=mkey(d);S.zc[k]={got:{}};for(let y=0;y<7;y++){zs(d,{Send:'0201!02/'+h8(1<<(y+1)%7)+'01'});await until(()=>S.zc[k].got[y]||S.zc[k].err,2500);if(S.zc[k].err||y===1&&!Object.keys(S.zc[k].got).length)break}S.zc[k].at=Date.now();draw()}
+async function applyZcl(d,o){const k=mkey(d),max=Math.min(10,Number(d.st['0201/0022'])||10);if(isTuya(d))return'I termostati Tuya TS0601 non usano il programma settimanale standard.';
+  if(!o.on){zs(d,{Write:{'0201/0025%18':0}});return''}
+  const G={};for(let y=0;y<7;y++){const g=zclDay(o,y);if(g.length>max)return`${DAY[y]} ha ${g.length} fasce, il termostato ne accetta ${max} al giorno.`;const j=JSON.stringify(g);(G[j]??=[]).push(y)}
+  S.zc[k]={got:{}};for(const j in G){const g=JSON.parse(j);zs(d,{Send:'0201!01/'+h8(g.length)+h8(G[j].reduce((m,y)=>m|1<<(y+1)%7,0))+'01'+g.map(x=>h16(x[0])+h16(x[1])).join('')});await sleep(900);if(S.zc[k].err)break}
+  if(!S.zc[k].err){zs(d,{Write:{'0201/0025%18':1}});await sleep(600)}
+  if(S.zc[k].err)return`Il termostato non accetta il programma settimanale standard (${S.zc[k].err}). Usa “Nel bridge Tasmota”.`;
+  await readZcl(d);const n=zclOk(k,o);return n===7?'':n||Object.keys(S.zc[k].got).length?`Il termostato ha confermato solo ${n} giorni su 7. Riprova.`:'Il termostato non ha confermato il programma. Se è a batteria sveglialo e riprova; se non risponde mai, usa “Nel bridge Tasmota”.'}
+
+/* --- Salvataggio: prima si scrive a destinazione e si verifica, poi si aggiorna la copia sul broker --- */
+function putSched(k,o){if(o)S.sched[k]=o;else delete S.sched[k];if(sim)return;const p=(x,v)=>client?.publish(metaTopic()+x+k,v?JSON.stringify(v):'',{retain:true,qos:1}),dz=o?.by==='d';p('/sched/',dz?o:null);p('/crono/',o&&!dz?o:null)}
+async function saveMany(ch,okTimers){ // {ieee: programma|null}
+  if(S.busy)return false;if(!sim&&!client?.connected){toast('Non collegato al broker: programma non salvato.',1);return false}
+  S.busy=Object.keys(ch)[0];draw();const fail=m=>{toast(m,1);return false};
+  try{const ks=Object.keys(ch),sc={...S.sched};ks.forEach(k=>ch[k]?sc[k]=ch[k]:delete sc[k]);
+    if(ks.some(k=>S.sched[k]?.by==='t'||ch[k]?.by==='t')){const e=await applyBridge(sc,okTimers);if(e==='TIMERS'){S.pendingSave=ch;S.modal={t:'ctim'};return false}if(e)return fail(e)}
+    for(const k of ks){const d=byIeee(k),o=ch[k],old=S.sched[k];if(o?.by==='z'){if(!d)continue;const e=await applyZcl(d,o);if(e){if(old?.by==='t'){await applyBridge(S.sched,true)}return fail(e)}}
+      else if(old?.by==='z'&&d)zs(d,{Write:{'0201/0025%18':0}});
+      putSched(k,o);delete S.draft[k];
+      if(o?.by==='t'&&o.on&&d){const v=plan(o).t;d.st.TempTarget=v;zs(d,{Write:{[setAttrName(d)]:v}});if(!isTuya(d))setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2500)}}
+    return true}finally{S.busy='';draw()}}
+function execState(d,o){ // [colore, testo, azione]
+  if(o.by==='t'){const b=S.br,c=brClock();if(!b||reading)return['mut','Lettura di Timer e Regole dal bridge…'];if(!b.full)return['bad',b.err||'Bridge non letto.','cread'];
+    if(c&&!c.ok)return['bad',`Il bridge segna le ${c.txt}: i cambi avverrebbero all’ora sbagliata.`,'ctz'];
+    if(!S.sched[mkey(d)])return['mut','Il programma non è ancora sul bridge.'];const q=compile(S.sched);return q.err?['bad',q.err]:matches(q)?['ok',o.on?`Attivo sul bridge. I programmi usano ${q.need} timer su 16${q.R.length?` e ${q.R.length===1?'la regola':'le regole'} ${q.R.map(r=>r.n).join(', ')}`:''}.`:'Il bridge non esegue questo programma.']:['bad','I Timer o le Regole sul bridge non corrispondono ai programmi salvati.','cresend']}
+  if(o.by==='z'){const z=S.zc[mkey(d)];if(!z?.at)return['mut','Programma memorizzato nel termostato.','czread'];const n=zclOk(mkey(d),S.sched[mkey(d)]||o);return n===7?['ok','Confermato dal termostato: 7 giorni su 7.']:['bad',z.err?'Il termostato non supporta il programma settimanale standard.':Object.keys(z.got).length?`Il programma nel termostato è diverso da quello salvato (${n} giorni uguali su 7).`:'Il termostato non ha risposto.','czread']}
+  if(sim)return['mut','Nella demo il plugin Domoticz non c’è.'];const e=S.exec;
+  if(!e)return['warn','Nessuno sta eseguendo il programma. Serve il plugin Domoticz “Tasmota Zigbee”, versione 1.2.0 o successiva, collegato a questo broker.'];
   if(Math.abs(Date.now()/1000-e.ts)>240)return['bad',`Il plugin Domoticz non risponde da ${ago(e.ts*1000).replace(' fa','')}: i programmi sono fermi.`];
   const n=new Date,me=((n.getDay()+6)%7)*1440+n.getHours()*60+n.getMinutes(),age=Math.round((Date.now()/1000-e.ts)/60);let x=Math.abs(me-(e.min+age));x=Math.min(x,10080-x);
   if(x>5)return['bad',`L’orologio del server Domoticz segna un’ora diversa dalla tua (${Math.floor(e.min%1440/60)}:${String(e.min%60).padStart(2,'0')}): i cambi avverrebbero all’ora sbagliata. Correggi il fuso orario del server.`];
   return['ok',`Eseguito da Domoticz, plugin ${e.v}.`]}
-function putSched(k,o){const t=metaTopic()+'/sched/'+k;if(sim){if(o)S.sched[k]=o;else delete S.sched[k];return true}if(!client?.connected){toast('Non collegato al broker: programma non salvato.',1);return false}client.publish(t,o?JSON.stringify(o):'',{retain:true,qos:1});if(o)S.sched[k]=o;else delete S.sched[k];return true}
+const ACT={cread:'Rileggi il bridge',ctz:'Imposta ora italiana',cresend:'Invia di nuovo',czread:'Leggi dal termostato'};
+const execLine=(d,o)=>{const[c,m,a]=execState(d,o);return`<div class="row"><p class="sm ${c} grow">${esc(m)}</p>${a?`<button class="btn" data-a="${a}" data-d="${d.id}" ${S.busy?'disabled':''}>${ACT[a]}</button>`:''}</div>`};
 const cellInfo=(d,i)=>`${DAY[d]} ${hm(i)}–${hm(i+1)}`;
 function paint(e){const c=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('[data-c]');if(!c||c.closest('[data-crono]').dataset.crono!==paint.id)return;const[d,i]=c.dataset.c.split(',').map(Number),o=draftOf(S.devs.get(paint.id)),v=String(S.brush+1);if(o.d[d][i]!==v){o.d[d]=o.d[d].slice(0,i)+v+o.d[d].slice(i+1);c.className='l'+v;draw()}}
 addEventListener('pointerdown',e=>{const g=e.target.closest?.('[data-crono]');if(!g||!e.target.closest('[data-c]')||e.button)return;paint.id=g.dataset.crono;if(e.pointerType!=='touch')e.preventDefault();else e.target.releasePointerCapture?.(e.pointerId);paint(e);const up=()=>{removeEventListener('pointermove',paint);removeEventListener('pointerup',up);removeEventListener('pointercancel',up)};addEventListener('pointermove',paint);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
@@ -531,7 +616,7 @@ function controls(d,full){
   return o.join('')}
 const HIDE=/^(Power|Dimmer|CT|X|Y|Hue|Sat|RGB|ColorMode|ZoneStatus|ZoneType|CurrentPositionLiftPercentage|OccupiedHeatingSetpoint|TempTarget|SystemMode|TuyaPreset|TuyaForceMode)$/;
 function values(d,all){const o=[];if(d.action)o.push(`<div><span class="mut">Ultimo comando</span><b>${esc(d.action.x)} <span class="mut sm">${ago(d.action.at)}</span></b></div>`);
-  for(const k in d.st)if(!HIDE.test(k)&&(A[k]||all&&!/^[0-9A-F]{4}_/i.test(k)))o.push(`<div><span class="mut">${esc(A[k]?.[0]||k)}</span><b class="num ${ALR.test(k)&&d.st[k]?'bad':''}">${fmt(k,d.st[k])}</b></div>`);
+  for(const k in d.st)if(!HIDE.test(k)&&(A[k]||all&&!/^[0-9A-F]{4}[_/]/i.test(k)))o.push(`<div><span class="mut">${esc(A[k]?.[0]||k)}</span><b class="num ${ALR.test(k)&&d.st[k]?'bad':''}">${fmt(k,d.st[k])}</b></div>`);
   return o.length?`<div class="vals">${o.join('')}</div>`:''}
 const empty=(t,p,b='')=>`<div class="empty"><h2>${t}</h2><p>${p}</p>${b}</div>`;
 const joinLeft=()=>Math.max(0,Math.ceil((S.join.until-Date.now())/1000));
@@ -552,8 +637,8 @@ const V={
   const T={stato:'Controlli',...(kind(d)==='thermostat'?{crono:'Cronotermostato'}:{}),info:'Informazioni',bind:'Binding',reporting:'Reporting',gruppi:'Gruppi',dati:'Dati grezzi',console:'Comandi'};
   return`<div class="row sp"><div class="row grow" style="flex-wrap:nowrap">${dIcon(d)}<div class="grow"><h1>${esc(label(d))}</h1><p class="mut">${esc([d.manuf,d.model].filter(Boolean).join(' · ')||'Modello non letto')}</p></div></div><div class="row"><button class="btn" data-a="refresh" data-d="${id}">${ico('refresh')} Leggi stato</button><button class="btn" data-a="rename" data-d="${id}">${ico('edit')} Rinomina</button><button class="btn d" data-a="remove" data-d="${id}">${ico('trash')} Rimuovi</button></div></div>
   <div class="tabs">${Object.entries(T).map(([k,v])=>`<a href="#/d/${id}/${k}" ${k===tab?'aria-current="page"':''}>${v}</a>`).join('')}</div><div data-k="${id+tab}" style="display:grid;gap:16px">${(D[tab]||D.stato)(d)}</div>`},
- crono(){const L=list().filter(d=>kind(d)==='thermostat').sort((a,b)=>label(a).localeCompare(label(b))),[c,m]=execState();
-  return`<h1>Cronotermostato</h1>${L.length?`<p class="note ${c}">${esc(m)}</p><div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))">${L.map(d=>{const o=S.sched[mkey(d)];return`<article class="card" data-k="${d.id}"><a class="dn" href="#/d/${d.id}/crono">${dIcon(d)}<b>${esc(label(d))}</b></a><div class="vals"><div><span class="mut">Temperatura</span><b class="num">${d.st.LocalTemperature!=null?nf(d.st.LocalTemperature,1)+' °C':'n.d.'}</b></div><div><span class="mut">Impostata</span><b class="num">${d.st.TempTarget!=null?nf(d.st.TempTarget,1)+' °C':'n.d.'}</b></div></div><p>${esc(planText(o))}</p><a class="btn" href="#/d/${d.id}/crono">${o?'Modifica programma':'Crea programma'}</a></article>`}).join('')}</div>`:empty('Nessun termostato','Se un termostato non è riconosciuto, impostane il tipo nella sua scheda Informazioni.','<a class="btn" href="#/dispositivi">Vai ai dispositivi</a>')}`},
+ crono(){const L=list().filter(d=>kind(d)==='thermostat').sort((a,b)=>label(a).localeCompare(label(b)));if(L.length&&!S.br)readBridge();
+  return`<h1>Cronotermostato</h1>${L.length?`<div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))">${L.map(d=>{const o=S.sched[mkey(d)];return`<article class="card" data-k="${d.id}"><a class="dn" href="#/d/${d.id}/crono">${dIcon(d)}<b>${esc(label(d))}</b></a><div class="vals"><div><span class="mut">Temperatura</span><b class="num">${d.st.LocalTemperature!=null?nf(d.st.LocalTemperature,1)+' °C':'n.d.'}</b></div><div><span class="mut">Impostata</span><b class="num">${d.st.TempTarget!=null?nf(d.st.TempTarget,1)+' °C':'n.d.'}</b></div></div><p>${esc(planText(o))}</p>${o?execLine(d,o):''}<a class="btn" href="#/d/${d.id}/crono">${o?'Modifica programma':'Crea programma'}</a></article>`}).join('')}</div>`:empty('Nessun termostato','Se un termostato non è riconosciuto, impostane il tipo nella sua scheda Informazioni.','<a class="btn" href="#/dispositivi">Vai ai dispositivi</a>')}`},
  gruppi(){const G=Object.keys(S.meta.groups).sort((a,b)=>a-b);
   return`<div class="row sp"><h1>Gruppi</h1><div class="row"><button class="btn" data-a="scang">Leggi i gruppi dai dispositivi</button><button class="btn p" data-a="newg">Nuovo gruppo</button></div></div>
   ${G.length?`<div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))">${G.map(g=>{const M=list().filter(d=>groupsOf(d).includes(+g)),c=M.map(caps),o=list().filter(d=>!M.includes(d)&&d.batt==null).sort((a,b)=>label(a).localeCompare(label(b)));return`<article class="card" data-k="g${g}"><div class="row sp" style="flex-wrap:nowrap"><h2>${esc(S.meta.groups[g].name||'Gruppo '+g)} <span class="mut sm">ID ${g}</span></h2><div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn ic" data-a="reng" data-g="${g}" aria-label="Rinomina gruppo">${ico('edit')}</button><button class="btn ic d" data-a="delg" data-g="${g}" aria-label="Elimina gruppo">${ico('trash')}</button></div></div>
@@ -591,25 +676,28 @@ const D={
  dati(d){return`<section class="panel"><pre>${esc(JSON.stringify({Device:d.id,Name:d.name,IEEEAddr:d.ieee,ModelId:d.model,Manufacturer:d.manuf,Endpoints:d.eps,Config:d.cfg,LinkQuality:d.lqi,BatteryPercentage:d.batt??undefined,Reachable:d.reach,...d.st,...(Object.keys(d.ep).length>1?{PowerByEndpoint:d.ep}:{})},null,2))}</pre></section>`},
  console(d){const L=S.log.filter(l=>l.p.includes(d.id)||d.name&&l.p.includes('"'+d.name+'"')).slice(0,25);return`<form class="panel" data-f="zbsend" data-d="${d.id}"><h2>Invia al dispositivo</h2><div class="fg"><label class="f">Azione<select name="op"><option value="Send">Comando (Send)</option><option value="Read">Lettura (Read)</option><option value="Write">Scrittura (Write)</option></select></label><label class="f">Endpoint<select name="ep"><option value="">Automatico</option>${d.eps.map(e=>`<option>${e}</option>`).join('')}</select></label></div><label class="f">Contenuto JSON<textarea name="j" class="mono" rows="3" spellcheck="false">{"Power":"toggle"}</textarea></label><div><button class="btn p">Invia</button></div><p class="sm mut">Esempi: Send <code>{"Dimmer":128}</code>, Read <code>{"Power":true}</code>, Write <code>{"OccupiedHeatingSetpoint":21}</code>, comando grezzo <code>"0006!02"</code>.</p></form>${L.length?`<div class="log">${L.map(l=>`<div data-k="c${l.n}"><span class="mut">${l.at.toLocaleTimeString('it-IT')}</span><span class="${l.dir==='→'?'warn':'ok'}">${l.dir}</span><span>${esc(l.p)}</span></div>`).join('')}</div>`:''}`}
 };
-D.crono=d=>{const k=mkey(d),o=draftOf(d),sv=S.sched[k],[c,m]=execState(),p=plan(o),df=dirty(d),oth=list().filter(x=>x!==d&&kind(x)==='thermostat'),dv=`data-d="${d.id}"`;
+D.crono=d=>{if(!S.br)readBridge();const k=mkey(d),o=draftOf(d),sv=S.sched[k],p=plan(o),df=dirty(d),bz=!!S.busy,cq=S.br?.full&&o.by==='t'?compile({...S.sched,[k]:norm(o)}):null,oth=list().filter(x=>x!==d&&kind(x)==='thermostat'),dv=`data-d="${d.id}"`;
   const w=d.st.SystemMode===0?'Il termostato è spento: il programma cambia la temperatura impostata ma non lo accende. Metti il modo su Caldo.':d.st.SystemMode===1||d.st.TuyaPreset===1?'Il termostato segue anche un proprio programma interno, che può cambiare la temperatura. Mettilo su Caldo o Manuale.':'';
   const dsel=(n,x)=>`<select name="${n}">${DAY.map((y,i)=>`<option value="${i}">${y}</option>`).join('')}${x||''}</select>`,tsel=(n,v)=>`<select name="${n}">${Array.from({length:49},(_,i)=>`<option value="${i}" ${i===v?'selected':''}>${hm(i)}</option>`).join('')}</select>`;
-  return`<section class="panel"><div class="row sp"><label class="c"><input type="checkbox" class="sw" role="switch" data-live="1" data-ch="con" ${dv} ${o.on?'checked':''}><b>Programma ${o.on?'attivo':'spento'}</b></label><div class="row">${df?'<span class="warn sm">Modifiche non salvate</span>':''}${df&&sv?`<button class="btn" data-a="cundo" ${dv}>Annulla modifiche</button>`:''}<button class="btn p" data-a="csave" ${dv} ${df?'':'disabled'}>Salva programma</button></div></div>
-   <p>${esc(sv?planText(sv):'Programma non ancora salvato.')}</p><p class="sm ${c}">${esc(m)}</p>${w?`<p class="note warn">${w}</p>`:''}</section>
+  return`<section class="panel"><div class="row sp"><label class="c"><input type="checkbox" class="sw" role="switch" data-live="1" data-ch="con" ${dv} ${o.on?'checked':''}><b>Programma ${o.on?'attivo':'spento'}</b></label><div class="row">${df&&sv?'<span class="warn sm">Modifiche non salvate</span>':''}${df&&sv?`<button class="btn" data-a="cundo" ${dv}>Annulla modifiche</button>`:''}<button class="btn p" data-a="csave" ${dv} ${df&&!bz?'':'disabled'}>${bz?'Scrittura…':'Salva programma'}</button></div></div>
+   <p>${esc(sv?planText(sv):'Programma non ancora salvato.')}</p>${execLine(d,sv||o)}${w?`<p class="note warn">${w}</p>`:''}</section>
+  <section class="panel"><h2>Dove funziona il programma</h2><div class="where" role="radiogroup" aria-label="Dove funziona il programma">${Object.entries(BY).map(([v,[t,x]])=>{const no=v==='z'&&isTuya(d);return`<label class="${o.by===v?'sel':''}"><input type="radio" name="by" value="${v}" data-live="1" data-ch="cby" ${dv} ${o.by===v?'checked':''} ${no?'disabled':''}><span><b>${t}</b><br><span class="sm mut">${no?'Non disponibile per i Tuya TS0601, che usano un formato proprio.':x}</span></span></label>`}).join('')}</div>
+   ${cq?`<p class="sm ${cq.err?'bad':'mut'}">${esc(cq.err||`Con questo programma il bridge userà ${cq.need} timer su 16.`)}</p>`:''}${o.by==='z'?`<div class="row"><p class="sm mut grow">${d.st['0201/0022']!=null?`Il termostato dichiara fino a ${esc(d.st['0201/0022'])} fasce al giorno.`:'Non è ancora noto se questo modello lo supporta.'}</p><button class="btn" data-a="czcheck" ${dv}>Verifica compatibilità</button></div>`:''}</section>
   <section class="panel"><h2>Temperature</h2><div class="fg">${LV.map((n,i)=>`<label class="f"><span class="row sm" style="gap:7px"><i class="key l${i+1}"></i>${n} (°C)</span><input type="number" min="5" max="30" step="0.5" value="${o.t[i]}" data-live="1" data-ch="ct_" data-i="${i}" ${dv}></label>`).join('')}</div></section>
   <section class="panel"><div class="row sp"><h2>Settimana</h2><div class="row" role="group" aria-label="Livello da disegnare">${LV.map((n,i)=>`<button class="btn ${S.brush===i?'on':''}" aria-pressed="${S.brush===i}" data-a="brush" data-v="${i}"><i class="key l${i+1}"></i>${n}</button>`).join('')}</div></div>
    <p class="sm mut">Scegli un livello e trascina sulla griglia. Ogni casella vale mezz’ora. <span id="cinfo" class="num" data-keep="1"></span></p>
    <div class="crono" data-crono="${d.id}"><div class="ch"><span></span><div>${[0,3,6,9,12,15,18,21,24].map(h=>`<span style="left:${h/24*100}%">${h}</span>`).join('')}</div></div>${o.d.map((x,i)=>`<div class="cr"><span>${DAY[i].slice(0,3)}</span><div role="img" aria-label="${DAY[i]}: ${segs(x).map(g=>`${LV[g.l]} ${hm(g.a)}–${hm(g.b)}`).join(', ')}">${[...x].map((v,j)=>`<i class="l${v}${i===p.day&&j===p.i?' now':''}" data-c="${i},${j}"></i>`).join('')}</div></div>`).join('')}</div>
    <form class="fg" data-f="cband" ${dv}><label class="f">Giorni${dsel('g','<option value="f">Lunedì–venerdì</option><option value="w">Sabato e domenica</option><option value="a">Tutti i giorni</option>')}</label><label class="f">Dalle${tsel('a',13)}</label><label class="f">Alle${tsel('b',17)}</label><label class="f">Livello<select name="l">${LV.map((n,i)=>`<option value="${i+1}" ${i===2?'selected':''}>${n}</option>`).join('')}</select></label><button class="btn">Imposta fascia</button></form>
    <form class="fg" data-f="ccopy" ${dv}><label class="f">Copia${dsel('s')}</label><label class="f">Su<select name="g"><option value="f">Lunedì–venerdì</option><option value="w">Sabato e domenica</option><option value="a">Tutti i giorni</option></select></label><button class="btn">Copia giorno</button></form></section>
-  <div class="two"><section class="panel"><h2>Assenza</h2><p class="mut">Mantiene la temperatura Ridotta fino al giorno indicato, compreso. Poi riprende il programma.</p><div class="row"><div class="grow"><input type="date" aria-label="Assente fino al" min="${today()}" value="${o.away||''}" data-live="1" data-ch="caway" ${dv}></div>${o.away?`<button class="btn" data-a="cback" ${dv}>Togli assenza</button>`:''}</div></section>
-  <section class="panel"><h2>Altre operazioni</h2>${oth.length?`<form class="row" data-f="cother" ${dv}><div class="grow"><select name="to" aria-label="Termostato di destinazione">${oth.map(x=>`<option value="${x.id}">${esc(label(x))}</option>`).join('')}<option value="*">Tutti gli altri termostati</option></select></div><button class="btn" ${sv&&!df?'':'disabled'}>Copia il programma</button></form>${sv&&!df?'':'<p class="sm mut">Salva prima il programma per poterlo copiare.</p>'}`:''}<div><button class="btn d" data-a="cdel" ${dv} ${sv?'':'disabled'}>Elimina programma</button></div><p class="sm mut">Se cambi la temperatura a mano, resta valida fino al prossimo cambio previsto dal programma.</p></section></div>`};
+  <div class="two">${o.by==='t'&&sv?.by==='t'?`<section class="panel"><h2>Assenza</h2><p class="mut">Mantiene la temperatura Ridotta e ferma il programma finché non lo riprendi tu.</p><div><button class="btn" data-a="chold" ${dv} ${df||bz?'disabled':''}>${sv.hold?'Riprendi il programma':'Inizia assenza'}</button></div>${df?'<p class="sm mut">Salva prima le modifiche.</p>':''}</section>`:''}${o.by==='d'?`<section class="panel"><h2>Assenza</h2><p class="mut">Mantiene la temperatura Ridotta fino al giorno indicato, compreso. Poi riprende il programma.</p><div class="row"><div class="grow"><input type="date" aria-label="Assente fino al" min="${today()}" value="${o.away||''}" data-live="1" data-ch="caway" ${dv}></div>${o.away?`<button class="btn" data-a="cback" ${dv}>Togli assenza</button>`:''}</div></section>`:''}
+  <section class="panel"><h2>Altre operazioni</h2>${oth.length?`<form class="row" data-f="cother" ${dv}><div class="grow"><select name="to" aria-label="Termostato di destinazione">${oth.map(x=>`<option value="${x.id}">${esc(label(x))}</option>`).join('')}<option value="*">Tutti gli altri termostati</option></select></div><button class="btn" ${sv&&!df&&!bz?'':'disabled'}>Copia il programma</button></form>${sv&&!df?'':'<p class="sm mut">Salva prima il programma per poterlo copiare.</p>'}`:''}<div><button class="btn d" data-a="cdel" ${dv} ${sv&&!bz?'':'disabled'}>Elimina programma</button></div><p class="sm mut">Se cambi la temperatura a mano, resta valida fino al prossimo cambio previsto dal programma.</p></section></div>`};
 const segs=x=>{const r=[];for(let i=0;i<48;){let j=i;while(j<48&&x[j]===x[i])j++;r.push({l:x[i]-1,a:i,b:j});i=j}return r};
 const days=v=>v==='f'?[0,1,2,3,4]:v==='w'?[5,6]:v==='a'?[0,1,2,3,4,5,6]:[+v];
 /* Finestre */
 const foot=(b)=>`<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-a="close">Annulla</button>${b}</div>`;
 const M={
  rename(m){const d=S.devs.get(m.d);return`<form data-f="rename" data-d="${m.d}" style="display:grid;gap:16px"><h2>Rinomina ${esc(label(d))}</h2><label class="f">Nome<input type="text" name="n" maxlength="32" value="${esc(d?.name)}" autocomplete="off" autofocus></label><p class="sm mut">Massimo 32 caratteri. Lascia vuoto per usare l’indirizzo.${S.so[83]||S.so[112]?' Con le opzioni attuali cambieranno anche topic o chiavi JSON usati dalle altre integrazioni.':''}</p>${foot('<button class="btn p">Salva nome</button>')}</form>`},
+ ctim(){return`<h2>Attivare i timer del bridge?</h2><p>I Timer di Tasmota ora sono spenti, e sul bridge ce ne sono altri già impostati, non creati da questa pagina. Attivandoli ripartirebbero anche quelli.</p>${foot('<button class="btn p" data-a="ctimok">Attiva tutti i timer</button>')}`},
  cdel(m){const d=S.devs.get(m.d);return`<h2>Eliminare il programma di ${esc(label(d))}?</h2><p>Il termostato resterà alla temperatura attuale.</p>${foot(`<button class="btn d" data-a="cdel2" data-d="${m.d}">Elimina programma</button>`)}`},
  remove(m){const d=S.devs.get(m.d);return`<form data-f="remove" data-d="${m.d}" style="display:grid;gap:16px"><h2>Rimuovere ${esc(label(d))}?</h2><p>Per usarlo ancora dovrai abbinarlo di nuovo.</p><label class="c"><input type="checkbox" name="only"> Togli solo dall’elenco, senza chiedere al dispositivo di lasciare la rete</label>${d?.batt!=null?'<p class="note">Dispositivo a batteria: sveglialo premendo il suo tasto, altrimenti non riceve la richiesta e ricomparirà.</p>':''}${foot('<button class="btn d">Rimuovi</button>')}</form>`},
  group(m){const g=m.g;let n=1;while(S.meta.groups[n])n++;return`<form data-f="group" data-g="${g??''}" style="display:grid;gap:16px"><h2>${g?'Rinomina gruppo':'Nuovo gruppo'}</h2><label class="f">Nome<input type="text" name="n" maxlength="40" value="${esc(g?S.meta.groups[g].name:'')}" required autofocus></label>${g?'':`<label class="f">ID (1–65527)<input type="number" name="id_" min="1" max="65527" value="${n}" required></label>`}${foot(`<button class="btn p">${g?'Salva nome':'Crea gruppo'}</button>`)}</form>`},
@@ -654,7 +742,10 @@ const Act={
  ping(e){const d=G(e.dataset.d);d.ping=1;user('ZbPing',d.id);setTimeout(()=>{if(d.ping){d.ping=0;toast(`${label(d)} non risponde${d.batt!=null?': potrebbe dormire':''}`,1)}},4000)},
  probe(e){user('ZbProbe',e.dataset.d);setTimeout(()=>cmd('ZbInfo',e.dataset.d),5000);toast('Rilettura richiesta')},
  sh(e){const d=G(e.dataset.d);zs(d,{Send:{[e.dataset.v]:true}});clearTimeout(d.sh);d.sh=setTimeout(()=>rd(d,['CurrentPositionLiftPercentage']),12000)},
- brush(e){S.brush=+e.dataset.v},csave(e){const d=G(e.dataset.d),k=mkey(d),o=S.draft[k];if(putSched(k,JSON.parse(JSON.stringify(o)))){delete S.draft[k];toast('Programma salvato')}},cundo(e){delete S.draft[mkey(G(e.dataset.d))]},cback(e){draftOf(G(e.dataset.d)).away=null},cdel:e=>modal('cdel',{d:e.dataset.d}),cdel2(e){const k=mkey(G(e.dataset.d));if(putSched(k,null))delete S.draft[k];close()},
+ brush(e){S.brush=+e.dataset.v},csave(e){const d=G(e.dataset.d);saveMany({[mkey(d)]:norm(draftOf(d))}).then(ok=>ok&&toast('Programma salvato e verificato'))},ctimok(){const c=S.pendingSave;S.pendingSave=null;close();if(c)saveMany(c,true).then(ok=>ok&&toast('Programma salvato e verificato'))},
+ cread(){readBridge()},cresend(){applyBridgeUi()},czread(e){toast('Lettura richiesta al termostato');readZcl(G(e.dataset.d))},czcheck(e){const d=G(e.dataset.d);zs(d,{Cluster:0x201,Read:[33,34,37]});toast('Richiesta inviata. Se il termostato è a batteria, sveglialo.')},
+ ctz(){user('Backlog0','Timezone 99; TimeStd 0,0,10,1,3,60; TimeDst 0,0,3,1,2,120');setTimeout(()=>cmd('Status','7'),1500)},chold(e){const k=mkey(G(e.dataset.d)),o={...S.sched[k],hold:!S.sched[k].hold};saveMany({[k]:o}).then(ok=>ok&&toast(o.hold?'Assenza iniziata':'Programma ripreso'))},
+ cundo(e){delete S.draft[mkey(G(e.dataset.d))]},cback(e){draftOf(G(e.dataset.d)).away=null},cdel:e=>modal('cdel',{d:e.dataset.d}),cdel2(e){const k=mkey(G(e.dataset.d));close();saveMany({[k]:null}).then(ok=>ok&&toast('Programma eliminato'))},
  binds(e){user('ZbBindState',e.dataset.d);toast('Lettura richiesta')},
  unbind(e){const d=G(e.dataset.d),x=S.binds[d.id].list[e.dataset.i];user('ZbUnbind',{Device:d.id,Endpoint:x.Endpoint,Cluster:parseInt(x.Cluster),...(x.ToGroup!=null?{ToGroup:x.ToGroup}:x.ToDevice===S.coord?.IEEEAddr?{}:{ToDevice:x.ToDevice,ToEndpoint:x.ToEndpoint})})},
  readrep(e){const d=G(e.dataset.d),k=Object.keys(REP).filter(k=>k in d.st||k==='BatteryPercentage'&&d.batt!=null);(k.length?k:['Power']).forEach(x=>cmd('ZbSend',{Device:d.id,ReadConfig:{[x]:true}}));toast('Lettura richiesta')},
@@ -668,13 +759,14 @@ const Act={
  backup(){backup={ids:list().map(d=>d.id),got:{}};if(!backup.ids.length){backup=null;return toast('Nessun dispositivo da salvare',1)}backup.ids.forEach(i=>cmd('ZbStatus2',i));const b=backup;setTimeout(()=>{if(backup===b)endBackup()},backup.ids.length*300+8000)}
 };
 function after(g,k){setTimeout(()=>list().filter(d=>groupsOf(d).includes(+g)).forEach(d=>cmd('ZbSend',{Device:d.id,Read:{[k]:true}})),1800)}
+async function applyBridgeUi(){if(S.busy)return;S.busy='x';draw();try{const e=await applyBridge(S.sched,true);toast(e||'Programmi scritti sul bridge',!!e)}finally{S.busy='';draw()}}
 function gotBackup(x){backup.got[sid(x.Device)]=x;if(Object.keys(backup.got).length>=backup.ids.length)endBackup()}
 function endBackup(){const L=Object.values(backup.got),n=backup.ids.length;backup=null;if(!L.length)return toast('Il bridge non ha risposto, nessuna copia salvata.',1);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({topic:S.conn.topic,data:new Date().toISOString(),ZbStatus2:L,ui:S.meta,cronotermostato:S.sched},null,2)],{type:'application/json'}));a.download=`zigbee-${S.conn.topic}-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(L.length<n?`Copia parziale: ${L.length} dispositivi su ${n}`:`Copia salvata: ${L.length} dispositivi`,L.length<n);draw()}
 const Ch={
  power(e){const d=G(e.dataset.d),v=+e.checked;setAttr(d,'Power',v,{Power:v},+e.dataset.ep||0)},
  dim(e){const d=G(e.dataset.d);setAttr(d,'Dimmer',+e.value,{Dimmer:+e.value});d.st.Power=1},ct(e){setAttr(G(e.dataset.d),'CT',+e.value,{CT:+e.value})},
  color(e){const d=G(e.dataset.d),[x,y]=xyOf(e.value);d.st.RGB=e.value.slice(1);zs(d,{Send:{Color:x+','+y}})},
- con(e){draftOf(G(e.dataset.d)).on=e.checked},ct_(e){const v=Math.round(+e.value*2)/2,o=draftOf(G(e.dataset.d));if(v>=5&&v<=30)o.t[+e.dataset.i]=v;else toast('La temperatura deve essere tra 5 e 30 °C.',1);e.value=o.t[+e.dataset.i]},caway(e){draftOf(G(e.dataset.d)).away=e.value||null},
+ cby(e){draftOf(G(e.dataset.d)).by=e.value},con(e){draftOf(G(e.dataset.d)).on=e.checked},ct_(e){const v=Math.round(+e.value*2)/2,o=draftOf(G(e.dataset.d));if(v>=5&&v<=30)o.t[+e.dataset.i]=v;else toast('La temperatura deve essere tra 5 e 30 °C.',1);e.value=o.t[+e.dataset.i]},caway(e){draftOf(G(e.dataset.d)).away=e.value||null},
  lift(e){setAttr(G(e.dataset.d),'CurrentPositionLiftPercentage',+e.value,{ShutterLift:+e.value})},
  heat(e){const d=G(e.dataset.d),v=+e.value;d.st.TempTarget=v;zs(d,{Write:{[isTuya(d)?'TuyaTempTarget':'OccupiedHeatingSetpoint']:v}});if(!isTuya(d))setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2000)},
  mode(e){const d=G(e.dataset.d),k=e.dataset.m;if(e.value==='')return;d.st[k]=+e.value;zs(d,{Write:{[k]:+e.value}});if(k==='SystemMode')setTimeout(()=>zs(d,TH),2000);e.blur()},
@@ -683,7 +775,7 @@ const Ch={
  kind(e){S.kind=e.value;e.blur()},type(e){const k=mkey(G(e.dataset.d));if(e.value)S.meta.types[k]=e.value;else delete S.meta.types[k];e.blur();saveMeta()},
  zblight(e){if(e.value!==''){user('ZbLight',e.dataset.d+','+e.value);setTimeout(()=>cmd('ZbInfo',e.dataset.d),600)}e.blur()},
  so(e){user('SetOption'+e.dataset.n,e.checked?'1':'0')},
- async restore(e){const f=e.files[0];e.value='';if(!f)return;try{const j=JSON.parse(await f.text()),L=j.ZbStatus2;if(!Array.isArray(L)||!L.every(x=>sid(x.Device)))throw 0;L.forEach(x=>cmd('ZbRestore',x));if(isObj(j.ui)){S.meta={groups:{},types:{},members:{},...j.ui};saveMeta()}if(isObj(j.cronotermostato))for(const k in j.cronotermostato)if(/^0x[0-9a-f]+$/i.test(k)&&okSched(j.cronotermostato[k]))putSched(k,j.cronotermostato[k]);setTimeout(Act.reload,L.length*150+1500);toast(`Ripristino di ${L.length} dispositivi inviato`)}catch{toast('Il file non è una copia valida di questa pagina.',1)}}
+ async restore(e){const f=e.files[0];e.value='';if(!f)return;try{const j=JSON.parse(await f.text()),L=j.ZbStatus2;if(!Array.isArray(L)||!L.every(x=>sid(x.Device)))throw 0;L.forEach(x=>cmd('ZbRestore',x));if(isObj(j.ui)){S.meta={groups:{},types:{},members:{},...j.ui};saveMeta()}if(isObj(j.cronotermostato)){const c={};for(const k in j.cronotermostato)if(/^0x[0-9a-f]+$/i.test(k)&&okSched(j.cronotermostato[k]))c[k]=norm(j.cronotermostato[k]);if(Object.keys(c).length)setTimeout(()=>saveMany(c),L.length*150+6000)}setTimeout(Act.reload,L.length*150+1500);toast(`Ripristino di ${L.length} dispositivi inviato`)}catch{toast('Il file non è una copia valida di questa pagina.',1)}}
 };
 const lab=(e,t)=>{const v=e.parentNode.querySelector('.v');if(v)v.textContent=t};
 const In={q(e){S.q=e.value;draw()},logq(e){S.logq=e.value;draw()},pct:e=>lab(e,fmt('Dimmer',+e.value)),k:e=>lab(e,fmt('CT',+e.value)),p:e=>lab(e,e.value+' %'),c:e=>lab(e,nf(+e.value,1)+' °C')};
@@ -698,7 +790,7 @@ const F={
  rep(f){const mi=+f.mi.value,ma=+f.ma.value;if(ma&&ma<mi)return toast('Il massimo deve essere maggiore del minimo.',1);zs(G(f.dataset.d),{Config:{[f.at.value]:{MinInterval:mi,MaxInterval:ma,ReportableChange:+f.ch.value}}},+f.ep.value||0);toast('Configurazione inviata')},
  cband(f){const o=draftOf(G(f.dataset.d)),a=+f.a.value,b=+f.b.value,l=f.l.value,set=(i,x,y)=>{o.d[i]=o.d[i].slice(0,x)+l.repeat(y-x)+o.d[i].slice(y)};if(a===b)return toast('L’ora di inizio e quella di fine coincidono.',1);if(b<a)return toast('L’ora di fine deve venire dopo quella di inizio. Per la notte usa due fasce.',1);days(f.g.value).forEach(i=>set(i,a,b))},
  ccopy(f){const o=draftOf(G(f.dataset.d)),x=o.d[+f.s.value];days(f.g.value).forEach(i=>o.d[i]=x)},
- cother(f){const o=S.sched[mkey(G(f.dataset.d))],L=list().filter(x=>x.id!==f.dataset.d&&kind(x)==='thermostat'&&(f.to.value==='*'||x.id===f.to.value));let n=0;for(const x of L)if(putSched(mkey(x),JSON.parse(JSON.stringify(o)))){delete S.draft[mkey(x)];n++}if(n)toast(`Programma copiato su ${n} termostat${n>1?'i':'o'}`)},
+ cother(f){const o=S.sched[mkey(G(f.dataset.d))],L=list().filter(x=>x.id!==f.dataset.d&&kind(x)==='thermostat'&&(f.to.value==='*'||x.id===f.to.value));saveMany(Object.fromEntries(L.map(x=>[mkey(x),norm({...o,by:o.by==='z'&&isTuya(x)?'t':o.by})]))).then(ok=>ok&&toast(`Programma copiato su ${L.length} termostat${L.length>1?'i':'o'}`))},
  bind(f){const d=G(f.dataset.d),t=f.to.value,p={Device:d.id,Endpoint:+f.ep.value,Cluster:+f.cl.value};if(t[0]==='g')p.ToGroup=+t.slice(1);else if(t!=='c'){p.ToDevice=t;p.ToEndpoint=+f.te.value||G(t)?.eps[0]||1}user('ZbBind',p);toast('Binding inviato')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){Act[b.dataset.a](b);draw()}});

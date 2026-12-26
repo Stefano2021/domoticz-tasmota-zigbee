@@ -89,10 +89,19 @@ Nella pagina **Cronotermostato** si crea un programma settimanale per ogni termo
 
 ![Programma settimanale nella pagina web, con dati di esempio](img/cronotermostato.png)
 
-- I programmi li esegue il **plugin Domoticz**, dalla versione 1.2.0: la pagina può restare chiusa, Domoticz deve restare acceso.
-- Funziona con ogni termostato di cui il plugin può cambiare la temperatura impostata. Va messo su *Caldo* o *Manuale*, altrimenti il suo programma interno può interferire.
+Per ogni programma si sceglie dove funziona. Una volta salvato, la pagina può restare chiusa.
+
+| Dove | Come | Limiti |
+|---|---|---|
+| **Nel bridge Tasmota** (predefinito) | Timer e Regole di Tasmota | 16 timer in tutto, condivisi tra i termostati |
+| **Dentro il termostato** | Programma settimanale Zigbee standard (cluster `0x0201`) | Solo modelli che lo supportano, non i Tuya `TS0601` |
+| **In Domoticz** | Plugin dalla versione 1.2.0 | Domoticz deve restare acceso |
+
+- La pagina usa solo Timer e Regole liberi e non tocca quelli già presenti. Dopo ogni salvataggio rilegge il bridge e verifica.
+- Nel bridge conta l'ora di Tasmota: la pagina avvisa se è sbagliata e può impostare l'ora italiana.
+- Se il bridge è spento all'ora di un cambio, quel cambio viene saltato.
+- Il termostato va messo su *Caldo* o *Manuale*, altrimenti il suo programma interno può interferire.
 - Una temperatura cambiata a mano resta valida fino alla fascia successiva.
-- Conta l'ora del server Domoticz. La pagina avvisa se è diversa da quella del browser.
-- I programmi sono salvati sul broker, in `tasmota-zigbee-ui/<topic>/sched/<IEEE>`.
+- Una copia dei programmi resta sul broker, in `tasmota-zigbee-ui/<topic>/`.
 
 La pagina include [MQTT.js](https://github.com/mqttjs/MQTT.js), con licenza MIT ([testo](web/LICENSE-MQTT.js.md)).
