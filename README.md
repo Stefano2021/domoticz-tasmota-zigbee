@@ -118,6 +118,7 @@ Al primo collegamento Zigbee2MQTT applica a ogni modello una sua procedura: bind
 
 ![Configurazione di un termostato, con dati di esempio](img/configura-zigbee2mqtt.png)
 
+- **Automatica all'abbinamento**: la pagina esegue la funzione `configure` del modello appena un nuovo dispositivo si collega, se è aperta. Si disattiva nella finestra di abbinamento o nelle Impostazioni.
 - Prima dell'invio si possono togliere i passi che non servono.
 - I dispositivi a batteria vanno svegliati premendo un loro tasto prima e durante l'invio.
 - I Tuya `TS0601` usano *datapoint* diversi per ogni modello: qui c'è solo la loro procedura iniziale.
