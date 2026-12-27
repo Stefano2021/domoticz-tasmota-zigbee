@@ -104,15 +104,22 @@ Per ogni programma si sceglie dove funziona. Una volta salvato, la pagina può r
 - Una temperatura cambiata a mano resta valida fino alla fascia successiva.
 - Una copia dei programmi resta sul broker, in `tasmota-zigbee-ui/<topic>/`.
 
+### Lettura e scrittura come Zigbee2MQTT
+
+La scheda **Zigbee2MQTT** di un dispositivo elenca le funzioni che Zigbee2MQTT prevede per quel modello, con i pulsanti per leggerle e scriverle e il comando Tasmota corrispondente. Dopo una scrittura il valore viene riletto dal dispositivo.
+
+![Lettura e scrittura di un interruttore, con dati di esempio](img/lettura-scrittura.png)
+
+Alcune funzioni composte, come colore e programmi settimanali, non sono riproducibili da qui: la pagina le elenca in fondo.
+
 ### Configura come Zigbee2MQTT
 
-Al primo collegamento Zigbee2MQTT applica a ogni modello una sua procedura: binding, reporting, scritture e comandi del produttore. Tasmota ne fa solo una parte. Nella scheda **Zigbee2MQTT** di un dispositivo la pagina mostra i passi previsti per quel modello e, con **Configura come Zigbee2MQTT**, li invia tramite Tasmota e ne controlla l'esito.
+Al primo collegamento Zigbee2MQTT applica a ogni modello una sua procedura: binding, reporting, scritture e comandi del produttore. Tasmota ne fa solo una parte. In **Configurazione iniziale**, nella stessa scheda, la pagina mostra i passi previsti per quel modello e, con **Configura come Zigbee2MQTT**, li invia tramite Tasmota e ne controlla l'esito.
 
 ![Configurazione di un termostato, con dati di esempio](img/configura-zigbee2mqtt.png)
 
 - Prima dell'invio si possono togliere i passi che non servono.
 - I dispositivi a batteria vanno svegliati premendo un loro tasto prima e durante l'invio.
-- La stessa scheda legge e scrive i parametri propri del produttore.
 - I Tuya `TS0601` usano *datapoint* diversi per ogni modello: qui c'è solo la loro procedura iniziale.
 
 I dati (oltre 4800 modelli, con tutti i cluster e gli attributi) sono estratti da [zigbee-herdsman-converters](https://github.com/Koenkk/zigbee-herdsman-converters) e [zigbee-herdsman](https://github.com/Koenkk/zigbee-herdsman). Una copia è dentro la pagina. **Impostazioni → Recupera dati aggiornati** scarica quella nuova da [`dati/zigbee2mqtt.json`](dati/zigbee2mqtt.json), che GitHub Actions rigenera ogni lunedì se è uscita una versione nuova. Per rigenerarla a mano:
