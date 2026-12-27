@@ -1,0 +1,28 @@
+name: Aggiorna i dati di Zigbee2MQTT
+on:
+  schedule:
+    - cron: '23 4 * * 1'   # ogni lunedì
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scarica le librerie ed estrai i dati
+        working-directory: tools
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts
+          npm run estrai
+      - name: Salva se ci sono novità
+        run: |
+          leggi() { node -p "JSON.stringify(JSON.parse(require('fs').readFileSync(0)).fonte)"; }
+          if [ "$(git show HEAD:dati/zigbee2mqtt.json | leggi)" = "$(leggi < dati/zigbee2mqtt.json)" ]; then echo "Nessuna versione nuova"; exit 0; fi
+          v=$(node -p "require('./dati/zigbee2mqtt.json').fonte['zigbee-herdsman-converters']")
+          git add dati/zigbee2mqtt.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Dati di Zigbee2MQTT, versione $v"
+          git push

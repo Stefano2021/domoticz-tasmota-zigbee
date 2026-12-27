@@ -1,0 +1,8 @@
+{
+  "name": "estrai-z2m",
+  "private": true,
+  "type": "module",
+  "description": "Estrae cluster e configurazioni dei dispositivi da zigbee-herdsman-converters",
+  "scripts": { "estrai": "node estrai-z2m.mjs ../dati/zigbee2mqtt.json" },
+  "dependencies": { "zigbee-herdsman-converters": "*" }
+}
