@@ -15,7 +15,7 @@
         ['c',ep,cluster,prod,comando,hex,nome]  ['q',ep,cluster,prod,[attributi]]
         Segnaposto negli hex: {C} IEEE del coordinatore, {U} ora UTC dal 2000, {L} ora locale dal 2000, {X} ora UTC dal 1970, {Y} locale,
         {Z} fuso orario, {A}/{B} inizio e fine dell'ora legale
-     models: {v produttore, m modello, d descrizione, h file sorgente, z:[ModelId], f:[[ModelId, Manufacturer]], k:[indici in clusters], c indice in configs, x:1 se incompleta} */
+     models: {v produttore, m modello, d descrizione, h file sorgente, z:[ModelId], f:[[ModelId, Manufacturer]], k:[indici in clusters], c indice in configs (configure), a indice in configs (a ogni collegamento), x:1 se incompleta} */
 import fs from 'node:fs';import path from 'node:path';import {pathToFileURL,fileURLToPath} from 'node:url';import {createRequire} from 'node:module';
 process.env.TZ='Etc/GMT-1'; // ora locale = UTC+1 fissa: distingue nei dati l'ora locale da quella UTC
 const out=path.resolve(process.argv[2]||'zigbee2mqtt.json'),here=path.dirname(fileURLToPath(import.meta.url));
@@ -39,7 +39,7 @@ const PRIV=Array.from({length:1024},(_,i)=>({name:'',ID:0xFC00+i})).concat({name
 function fake(raw,div){
   let log=[],skip=0;const eps={},cc={},own=[];let dev;
   const cl=(c,mc)=>typeof c==='object'?c:Z.Utils.getCluster(c,mc??undefined,cc);
-  const code=(c,keys,o)=>{if(o&&'manufacturerCode'in o)return o.manufacturerCode??0;for(const k of keys){const a=Z.Utils.getClusterAttribute(c,k,undefined);if(a?.manufacturerCode!==undefined)return a.manufacturerCode??0}return c.manufacturerCode??0};
+  const code=(c,keys,o)=>{for(const k of keys){const a=Z.Utils.getClusterAttribute(c,k,undefined);if(a?.manufacturerCode!==undefined)return a.manufacturerCode??0}if(o&&'manufacturerCode'in o)return o.manufacturerCode??0;return c.manufacturerCode??0};
   const bytes=(type,c,cmd,mc,pl,dir=0)=>{const b=Z.ZclFrame?null:0,F=Z.Frame??Z.ZclFrame,f=F.create(type,dir,false,mc||undefined,1,cmd,c,pl,cc).toBuffer();return Buffer.from(f).subarray(mc?5:3).toString('hex').toUpperCase()};
   const atype=(c,a)=>typeof a==='object'?[a.ID,a.type]:(x=>{if(!x)throw Error('attributo ignoto '+a);return[x.ID,x.type]})(Z.Utils.getClusterAttribute(c,a,undefined));
   const all=()=>[...Object.entries(cc),...Object.entries(Z.Clusters)].map(([name,c])=>({name,ID:c.ID})).concat(PRIV),val=(c,a)=>/cieaddr/i.test(String(a))?COORD:/divisor/i.test(String(a))||(cl(c).ID===0xB04&&[0x601,0x603,0x605].includes(a))||(cl(c).ID===0x702&&a===0x302)?div:1;
@@ -126,16 +126,17 @@ for(const f of fs.readdirSync(path.join(R,'dist/devices')).filter(f=>f.endsWith(
       if(d.configure)try{await Promise.race([d.configure(k.dev,co,d),new Promise((_,r)=>sT(()=>r(Error('troppo lunga')),3000))])}catch(e){if(!err)bad.push([d.vendor+' '+d.model,e.message]);err=1}
       await settle();L=k.take();
       for(const t of['deviceJoined','deviceInterview']){try{await d.onEvent?.({type:t,data:{...data,status:'successful'}})}catch{}await settle();L.push(...k.take().filter(s=>s[0]==='w'||s[0]==='c'))}
+      let N=[];try{await d.onEvent?.({type:'deviceAnnounce',data})}catch{}await settle();N=k.take();
       try{await d.onEvent?.({type:'stop',data:{ieeeAddr:'0x0'}})}catch{}
-      return{k,L}};
-    const{k,L}=await run(1);
+      return{k,L,N}};
+    const{k,L,N}=await run(1);
     /* seconda esecuzione con divisore 1000: le variazioni che cambiano sono in unità reali */
     if(L.some(s=>s[0]==='r'&&(s[2]===0xB04||s[2]===0x702))){const r=l=>l.filter(s=>s[0]==='r'),A=r(L),B=r((await run(1000)).L);if(A.length===B.length)A.forEach((s,i)=>s[4].forEach((a,j)=>{if(B[i][4][j]?.[0]===a[0]&&B[i][4][j][4]!==a[4])a[5]=1}))}
     const S=tidy(L),cs=[...new Set(k.own.map(([n,c])=>addC(n,c,names.has(n)||std.has(c.ID)?1:2)))];
     const z=uniq((raw.zigbeeModel??[]).filter(x=>typeof x==='string').map(clean)),fp=uniq((raw.fingerprint??[]).filter(x=>x.modelID||x.manufacturerName).map(x=>[clean(x.modelID),clean(x.manufacturerName)]));
     if(!z.length&&!fp.length)continue;
     const fn=await functions(raw,d,S);if(!fn)senza++;
-    models.push({v:d.vendor,m:d.model,d:d.description,h:f.slice(0,-3),...(z.length?{z}:{}),...(fp.length?{f:fp}:{}),...(cs.length?{k:cs}:{}),...(S.length?{c:addK(S)}:{}),...(err||k.skip?{x:1}:{}),...(fn?.out.length?{e:addL(fn.out)}:{}),...(fn?.lost.length?{o:[...new Set(fn.lost)]}:{})})}}
+    models.push({v:d.vendor,m:d.model,d:d.description,h:f.slice(0,-3),...(z.length?{z}:{}),...(fp.length?{f:fp}:{}),...(cs.length?{k:cs}:{}),...(S.length?{c:addK(S)}:{}),...(N.length?{a:addK(tidy(N))}:{}),...(err||k.skip?{x:1}:{}),...(fn?.out.length?{e:addL(fn.out)}:{}),...(fn?.lost.length?{o:[...new Set(fn.lost)]}:{})})}}
 const DT=Object.fromEntries(Object.entries(Z.DataType).filter(([k])=>isNaN(k)).map(([k,v])=>[v,k])),used=new Set(C.flatMap(c=>[c[3],...c[4].map(a=>a[4]??0)]).concat(K.flat().map(s=>s[0]==='b'?0:s[3]))),MC=Object.fromEntries(Object.entries(Z.ManufacturerCode).filter(([k,v])=>isNaN(k)&&used.has(v)).map(([k,v])=>[v,k]));
 if(models.length<3000||C.length<200||K.length<200)throw Error(`Estrazione incompleta: ${models.length} modelli, ${C.length} cluster, ${K.length} configurazioni`);
 const db={formato:1,fonte:{'zigbee-herdsman-converters':pkg.version,'zigbee-herdsman':hv,licenza:'MIT, Koen Kanters e altri'},tipi:DT,produttori:MC,clusters:C,configs:K,expo:EX,funzioni:EL,models};

@@ -114,11 +114,12 @@ Alcune funzioni composte, come colore e programmi settimanali, non sono riproduc
 
 ### Configura come Zigbee2MQTT
 
-Al primo collegamento Zigbee2MQTT applica a ogni modello una sua procedura: binding, reporting, scritture e comandi del produttore. Tasmota ne fa solo una parte. In **Configurazione iniziale**, nella stessa scheda, la pagina mostra i passi previsti per quel modello e, con **Configura come Zigbee2MQTT**, li invia tramite Tasmota e ne controlla l'esito.
+Al primo collegamento Zigbee2MQTT interroga il dispositivo, poi esegue la funzione `configure` del modello: binding, reporting, scritture e comandi del produttore. Tasmota ne fa solo una parte. In **Configurazione iniziale**, nella stessa scheda, la pagina mostra tutti i passi previsti e, con **Configura come Zigbee2MQTT**, li invia tramite Tasmota e ne controlla l'esito.
 
-![Configurazione di un termostato, con dati di esempio](img/configura-zigbee2mqtt.png)
+![Configurazione di un telecomando Legrand, con dati di esempio](img/configura-zigbee2mqtt.png)
 
 - **Automatica all'abbinamento**: la pagina esegue la funzione `configure` del modello appena un nuovo dispositivo si collega, se è aperta. Si disattiva nella finestra di abbinamento o nelle Impostazioni.
+- **Legrand e BTicino**: durante l'abbinamento possono chiedere al bridge l'attributo `0000/F000` e lasciare la rete se nessuno risponde. Tasmota non risponde; la pagina invia 23 come Zigbee2MQTT, se è aperta: `ZbSend {"Device":"0x1234","Endpoint":1,"Manuf":4129,"Send":"0000^01/00F0002317000000"}`.
 - Prima dell'invio si possono togliere i passi che non servono.
 - I dispositivi a batteria vanno svegliati premendo un loro tasto prima e durante l'invio.
 - I Tuya `TS0601` usano *datapoint* diversi per ogni modello: qui c'è solo la loro procedura iniziale.
