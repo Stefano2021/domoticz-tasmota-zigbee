@@ -130,6 +130,7 @@ function createSim(emit,opt={}){ // emit(kind:'stat'|'tele', suffix, object)
   add('0x7D02','Valvola camera','0xA4C13852A6E17B90','TS0601','_TZE200_ckud7u2l',[1],[],{LocalTemperature:19.5,TuyaTempTarget:20,TuyaPreset:2,TuyaValvePosition:15,TuyaWindowDetection:0},70,{batt:65});
   add('0xB03E','Interruttore scala','0x60A423FFFE5F9D10','TS0012','_TZ3000_jl7qyupf',[1,2],['O01','O02'],{Power:0},151);
   add('0x6E07','Perdita acqua','0x00158D0007C2D3E4','lumi.sensor_wleak.aq1','LUMI',[1],['A01.4'],{ZoneType:42,ZoneStatus:0,Water:0},0,{batt:91,reach:false,ago:93000});
+  add('0x5B31','Termostato soggiorno','0xF4CE36AABB112233','WheelThermostat_v1.0','Vimar',[10,242],['T0A'],{LocalTemperature:18.2,OccupiedHeatingSetpoint:19,OccupiedCoolingSetpoint:26,SystemMode:4,'0201/0029':1},74);
   const so={83:0,89:0,100:0,101:0,110:0,112:0,116:0,118:0,119:0,120:0,125:0};let join=null,tOn=0,tz=opt.tz||0;const RU={1:{t:'',on:0,once:0},2:{t:'',on:0,once:0},3:{t:'',on:0,once:0}},TI={};if(opt.rule1){RU[1].t=opt.rule1;RU[1].on=1}if(opt.timer1){TI[1]=opt.timer1}const T=[];
   const later=(f,ms)=>{const t=setTimeout(f,ms);T.push(t);if(T.length>400)T.splice(0,200)};
   const find=s=>{s=String(s??'').trim();return dev.find(d=>d.Device.toLowerCase()===s.toLowerCase()||d.Name===s||d.IEEEAddr===s)};
@@ -160,8 +161,9 @@ function createSim(emit,opt={}){ // emit(kind:'stat'|'tele', suffix, object)
         else if(k==='RemoveGroup'){d.groups=d.groups.filter(x=>x!==v);Object.assign(r,{RemoveGroup:v,RemoveGroupStatus:0,RemoveGroupStatusMsg:'SUCCESS'})}
         else if(k==='GetAllGroups')Object.assign(r,{'0004<02':'FF00',GetGroupCapacity:255,GetGroupCount:d.groups.length,GetGroup:[...d.groups]});
       }}
+      if(lc.write&&Object.keys(lc.write).some(k=>/^0201\//.test(k)&&!(k.split('%')[0]in d.st)))return emit('tele','RESULT',{ZbResponse:{Device:d.Device,Command:'0201_04',Status:134,StatusMessage:'UNSUPPORTED_ATTRIBUTE',Endpoint:d.Endpoints[0]}});
       if(lc.write){if('SystemMode'in lc.write)d.st['0201/0029']=+(lc.write.SystemMode===4);Object.assign(d.st,lc.write);Object.assign(r,lc.write)}
-      if(Array.isArray(lc.read)){const N={0:'LocalTemperature',18:'OccupiedHeatingSetpoint',28:'SystemMode',41:'0201/0029',33:'0201/0021',34:'0201/0022',37:'0201/0025'};if(+lc.cluster===513)for(const a of lc.read)if(N[a]in d.st)r[N[a]]=d.st[N[a]]}else if(lc.read)for(const k in lc.read)if(k==='Power'&&lc.endpoint){r.Power=(d.epw||{})[lc.endpoint]??0;r.Endpoint=lc.endpoint}else if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
+      if(Array.isArray(lc.read)){const N={0:'LocalTemperature',17:'OccupiedCoolingSetpoint',18:'OccupiedHeatingSetpoint',28:'SystemMode',41:'0201/0029',33:'0201/0021',34:'0201/0022',37:'0201/0025'};if(+lc.cluster===513)for(const a of lc.read)if(N[a]in d.st)r[N[a]]=d.st[N[a]]}else if(lc.read)for(const k in lc.read)if(k==='Power'&&lc.endpoint){r.Power=(d.epw||{})[lc.endpoint]??0;r.Endpoint=lc.endpoint}else if(k in d.st)r[k]=d.st[k];else if(k==='BatteryPercentage'&&d.batt!=null)r[k]=d.batt;
       if(lc.readconfig)r.ReadConfig=Object.fromEntries(Object.keys(lc.readconfig).map(k=>[k,(d.rc||{})[k]||{MinInterval:1,MaxInterval:3600,ReportableChange:0}]));
       if(lc.config){d.rc={...d.rc,...lc.config};emit('tele','SENSOR',{ZbResponse:{Device:d.Device,Name:d.Name,Command:'0006_06',Status:0,StatusMessage:'SUCCESS'}});return}
       if(Object.keys(r).length)rec(d,r);
@@ -394,7 +396,7 @@ function handle(o,stat,retain,seg){
       case'ZbBindState':{const id=sid(v.Device);if(!id)break;const b=v.Start>1&&S.binds[id]?S.binds[id].list:[];S.binds[id]={at:Date.now(),list:b.concat(v.Bindings||[]),err:v.Status?v.StatusMessage:''};break}
       case'ZbBind':case'ZbUnbind':{const d=S.devs.get(sid(v.Device));toast(v.Status===0?`${k==='ZbBind'?'Binding creato':'Binding rimosso'} su ${label(d)||v.Device}`:`Binding non riuscito: ${v.StatusMessage}`,v.Status!==0);if(d)user('ZbBindState',d.id);break}
       case'ZbPing':{const d=S.devs.get(sid(v.Device));if(d){d.reach=true;d.seen=Date.now();d.ieee=v.IEEEAddr||d.ieee;if(d.ping){d.ping=0;toast(`${label(d)} risponde`)}}break}
-      case'ZbResponse':{const d=S.devs.get(sid(v.Device));if(d){d.seen=Date.now();d.reach=true}if(v.Status&&d&&/^0201!0[123]$/.test(v.Command||'')){(S.zc[mkey(d)]??={got:{}}).err=v.StatusMessage||'errore '+v.Status}else if(v.Status)toast(`${label(d)||v.Device}: ${v.StatusMessage||'errore '+v.Status}`,1);
+      case'ZbResponse':{const d=S.devs.get(sid(v.Device));if(d){d.seen=Date.now();d.reach=true}if(v.Status&&d&&/^0201!0[123]$/.test(v.Command||'')){(S.zc[mkey(d)]??={got:{}}).err=v.StatusMessage||'errore '+v.Status}else if(v.Status)toast(`${label(d)||v.Device}: ${v.Status===134&&/_04$/.test(v.Command||'')?'non ha il parametro che si voleva cambiare':v.StatusMessage||'errore '+v.Status}`,1);
         else if(d&&v.Command==='0004!04'){S.meta.members[mkey(d)]=[];saveMeta()}else if(d&&/_06$/.test(v.Command||''))toast(`${label(d)}: reporting configurato`);break}
       case'ZbConfirm':if(v.Status)toast(`Invio non riuscito: ${v.StatusMessage}`,1);break;
       case'StatusFWR':S.bridge.ver=v.Version;S.bridge.hw=v.Hardware;break;case'StatusNET':S.bridge.ip=v.IPAddress;S.bridge.host=v.Hostname;break;
@@ -413,6 +415,7 @@ const SKIP=/^(Device|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Man
 function merge(d,o,t,retain){
   if(d.id==='0x0000'){S.devs.delete(d.id);return}
   const live=t==='ZbReceived';
+  if(live&&d.wkAsk&&'LocalTemperature'in o&&'OccupiedHeatingSetpoint'in o&&!('SystemMode'in o)&&Date.now()-d.wkAsk<15000){d.wkAsk=0;d.noWeek=!('0201/0021'in o||'0201/0022'in o||'0201/0025'in o)}
   for(const k of['0201?00','0201!00'])if(typeof o[k]==='string')zclGot(d,o[k]);
   if(live){if(!retain){d.seen=Date.now();d.reach=true}if(o.Name&&!d.name&&!o.Endpoint)d.name=o.Name;else if(o.Name&&!d.name)d.name=o.Name}
   else if(t==='ZbInfo'){if('Name'in o)d.name=o.Name;if(o.Names)d.names=o.Names}
@@ -448,7 +451,11 @@ function thermo(d,o){const s=d.st;for(const k of['OccupiedHeatingSetpoint','Tuya
   for(const k of['TRVWindowOpen','TuyaWindowDetection'])if(k in o)s.WindowOpen=+!!o[k];if('EurotronicHostFlags'in o&&!('TRVWindowOpen'in o))s.WindowOpen=0}
 const isTuya=d=>d.tuya||/^ts0601$/i.test(d.model);
 /* modo, stato e posizione non sono in ZbInfo: si chiedono al dispositivo, che a batteria risponde solo da sveglio */
-const TH={Cluster:0x201,Read:[0,18,28,41]};
+const TH={Cluster:0x201,Read:[0,17,18,28,41]};
+/* il termostato ha un programma settimanale interno? Vimar no; per gli altri lo dice la risposta a WK */
+const WK={Cluster:0x201,Read:[0,18,33,34,37]},noWeek=d=>isTuya(d)||/^(Wheel)?Thermostat_v\d/i.test(d.model)||!!d.noWeek;
+const cooling=d=>d.st.SystemMode===3&&d.st.OccupiedCoolingSetpoint!=null;
+const modesOf=(d,k)=>k==='SystemMode'&&/^vimar$/i.test(d.manuf)?{0:'Spento',4:'Caldo',3:'Freddo'}:MODE[k][1];
 function probe(d){const k=kind(d),n=Date.now();if((d.pn||0)>=5||n-(d.pt||0)<60000)return;let q;if(k==='thermostat'&&!isTuya(d)&&(!('SystemMode'in d.st)||d.st.TempTarget==null))q=TH;else if(k==='shutter'&&!('CurrentPositionLiftPercentage'in d.st))q={Read:{CurrentPositionLiftPercentage:true}};if(q){d.pn=(d.pn||0)+1;d.pt=n;cmd('ZbSend',{Device:d.id,...q})}}
 function onState(v){const id=sid(v.ShortAddr||v.Device);
   if(v.Status===20)S.join.until=0;
@@ -534,11 +541,13 @@ const zclDay=(o,y)=>{const r=[];segs(o.d[y]).forEach(g=>{const v=Math.round(o.t[
 function zclGot(d,h){const z=S.zc[mkey(d)]??={got:{}},b=(h.match(/../g)||[]).map(x=>parseInt(x,16)),n=b[0],r=[];if(b.length<3+n*4)return;for(let i=0;i<n;i++){const q=3+i*4;r.push([b[q]|b[q+1]<<8,(b[q+2]|b[q+3]<<8)<<16>>16])}for(let i=0;i<7;i++)if(b[1]>>((i+1)%7)&1)z.got[i]=r;z.err=''}
 const zclOk=(k,o)=>[0,1,2,3,4,5,6].filter(y=>JSON.stringify(S.zc[k]?.got[y])===JSON.stringify(zclDay(o,y))).length;
 async function readZcl(d){const k=mkey(d);S.zc[k]={got:{}};for(let y=0;y<7;y++){zs(d,{Send:'0201!02/'+h8(1<<(y+1)%7)+'01'});await until(()=>S.zc[k].got[y]||S.zc[k].err,2500);if(S.zc[k].err||y===1&&!Object.keys(S.zc[k].got).length)break}S.zc[k].at=Date.now();draw()}
-async function applyZcl(d,o){const k=mkey(d),max=Math.min(10,Number(d.st['0201/0022'])||10);if(isTuya(d))return'I termostati Tuya TS0601 non usano il programma settimanale standard.';
-  if(!o.on){zs(d,{Write:{'0201/0025%18':0}});return''}
+const askWeek=d=>{d.wkAsk=Date.now();zs(d,WK)},week=(d,v)=>{if(d.st['0201/0025']!=null)zs(d,{Write:{'0201/0025%18':v}})};
+async function applyZcl(d,o){const k=mkey(d),max=Math.min(10,Number(d.st['0201/0022'])||10),NO='Questo termostato non ha un programma settimanale interno. Scegli “Nel bridge Tasmota”.';if(noWeek(d))return NO;
+  if(!o.on){week(d,0);return''}
+  if(d.st['0201/0022']==null){askWeek(d);await until(()=>!d.wkAsk,4000);if(noWeek(d))return NO}
   const G={};for(let y=0;y<7;y++){const g=zclDay(o,y);if(g.length>max)return`${DAY[y]} ha ${g.length} fasce, il termostato ne accetta ${max} al giorno.`;const j=JSON.stringify(g);(G[j]??=[]).push(y)}
   S.zc[k]={got:{}};for(const j in G){const g=JSON.parse(j);zs(d,{Send:'0201!01/'+h8(g.length)+h8(G[j].reduce((m,y)=>m|1<<(y+1)%7,0))+'01'+g.map(x=>h16(x[0])+h16(x[1])).join('')});await sleep(900);if(S.zc[k].err)break}
-  if(!S.zc[k].err){zs(d,{Write:{'0201/0025%18':1}});await sleep(600)}
+  if(!S.zc[k].err){week(d,1);await sleep(600)}
   if(S.zc[k].err)return`Il termostato non accetta il programma settimanale standard (${S.zc[k].err}). Usa “Nel bridge Tasmota”.`;
   await readZcl(d);const n=zclOk(k,o);return n===7?'':n||Object.keys(S.zc[k].got).length?`Il termostato ha confermato solo ${n} giorni su 7. Riprova.`:'Il termostato non ha confermato il programma. Se è a batteria sveglialo e riprova; se non risponde mai, usa “Nel bridge Tasmota”.'}
 
@@ -550,14 +559,15 @@ async function saveMany(ch,okTimers){ // {ieee: programma|null}
   try{const ks=Object.keys(ch),sc={...S.sched};ks.forEach(k=>ch[k]?sc[k]=ch[k]:delete sc[k]);
     if(ks.some(k=>S.sched[k]?.by==='t'||ch[k]?.by==='t')){const e=await applyBridge(sc,okTimers);if(e==='TIMERS'){S.pendingSave=ch;S.modal={t:'ctim'};return false}if(e)return fail(e)}
     for(const k of ks){const d=byIeee(k),o=ch[k],old=S.sched[k];if(o?.by==='z'){if(!d)continue;const e=await applyZcl(d,o);if(e){if(old?.by==='t'){await applyBridge(S.sched,true)}return fail(e)}}
-      else if(old?.by==='z'&&d)zs(d,{Write:{'0201/0025%18':0}});
+      else if(old?.by==='z'&&d&&!noWeek(d))week(d,0);
       putSched(k,o);delete S.draft[k];
       if(o?.by==='t'&&o.on&&d){const v=plan(o).t;d.st.TempTarget=v;zs(d,{Write:{[setAttrName(d)]:v}});if(!isTuya(d))setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2500)}}
-    return true}finally{S.busy='';draw()}}
+    return true}catch(e){console.error(e);return fail('Salvataggio non riuscito: '+e.message)}finally{S.busy='';draw()}}
 function execState(d,o){ // [colore, testo, azione]
   if(o.by==='t'){const b=S.br,c=brClock();if(!b||reading)return['mut','Lettura di Timer e Regole dal bridge…'];if(!b.full)return['bad',b.err||'Bridge non letto.','cread'];
     if(c&&!c.ok)return['bad',`Il bridge segna le ${c.txt}: i cambi avverrebbero all’ora sbagliata.`,'ctz'];
     if(!S.sched[mkey(d)])return['mut','Il programma non è ancora sul bridge.'];const q=compile(S.sched);return q.err?['bad',q.err]:matches(q)?['ok',o.on?`Attivo sul bridge. I programmi usano ${q.need} timer su 16${q.R.length?` e ${q.R.length===1?'la regola':'le regole'} ${q.R.map(r=>r.n).join(', ')}`:''}.`:'Il bridge non esegue questo programma.']:['bad','I Timer o le Regole sul bridge non corrispondono ai programmi salvati.','cresend']}
+  if(o.by==='z'&&noWeek(d))return['bad','Questo termostato non ha un programma settimanale interno: scegli “Nel bridge Tasmota” e salva.'];
   if(o.by==='z'){const z=S.zc[mkey(d)];if(!z?.at)return['mut','Programma memorizzato nel termostato.','czread'];const n=zclOk(mkey(d),S.sched[mkey(d)]||o);return n===7?['ok','Confermato dal termostato: 7 giorni su 7.']:['bad',z.err?'Il termostato non supporta il programma settimanale standard.':Object.keys(z.got).length?`Il programma nel termostato è diverso da quello salvato (${n} giorni uguali su 7).`:'Il termostato non ha risposto.','czread']}
   if(sim)return['mut','Nella demo il plugin Domoticz non c’è.'];const e=S.exec;
   if(!e)return['warn','Nessuno sta eseguendo il programma. Serve il plugin Domoticz “Tasmota Zigbee”, versione 1.2.0 o successiva, collegato a questo broker.'];
@@ -611,10 +621,10 @@ function controls(d,full){
   if(c.ct)h('Bianco',`<input class="ct" type="range" min="153" max="500" value="${s.CT||350}" ${dd} data-ch="ct" data-in="k" aria-label="Temperatura colore ${esc(label(d))}">`,s.CT?fmt('CT',s.CT):'');
   if(c.color)h('Colore','<span></span>',`<input type="color" value="${rgbOf(s)}" ${dd} data-ch="color" aria-label="Colore ${esc(label(d))}">`);
   if(c.shutter){const p=s.CurrentPositionLiftPercentage;o.push(`<div class="row"><button class="btn" data-a="sh" data-v="ShutterOpen" data-d="${d.id}">Apri</button><button class="btn" data-a="sh" data-v="ShutterStop" data-d="${d.id}">Ferma</button><button class="btn" data-a="sh" data-v="ShutterClose" data-d="${d.id}">Chiudi</button></div>`);h('Chiusura',`<input type="range" min="0" max="100" value="${p??0}" ${dd} data-ch="lift" data-in="p" aria-label="Chiusura ${esc(label(d))}">`,p!=null?p+' %':'')}
-  if(c.heat){const t=s.TempTarget;h('Impostata',`<input type="range" min="5" max="30" step="0.5" value="${t??20}" ${dd} data-ch="heat" data-in="c" aria-label="Temperatura impostata ${esc(label(d))}">`,t!=null?nf(t,1)+' °C':'');
-    for(const k in MODE)if(k in s)h(MODE[k][0],`<select ${dd} data-ch="mode" data-m="${k}" aria-label="${MODE[k][0]} ${esc(label(d))}">${MODE[k][1][s[k]]==null?`<option selected value="">Valore ${esc(s[k])}</option>`:''}${opt(MODE[k][1],s[k])}</select>`)}
+  if(c.heat){const cl=cooling(d),t=cl?s.OccupiedCoolingSetpoint:s.TempTarget;h(cl?'Impostata (freddo)':'Impostata',`<input type="range" min="5" max="30" step="0.5" value="${t??20}" ${dd} data-ch="heat" data-in="c" aria-label="Temperatura impostata ${esc(label(d))}">`,t!=null?nf(t,1)+' °C':'');
+    for(const k in MODE)if(k in s)h(MODE[k][0],`<select ${dd} data-ch="mode" data-m="${k}" aria-label="${MODE[k][0]} ${esc(label(d))}">${modesOf(d,k)[s[k]]==null?`<option selected value="">Valore ${esc(s[k])}</option>`:''}${opt(modesOf(d,k),s[k])}</select>`)}
   return o.join('')}
-const HIDE=/^(Power|Dimmer|CT|X|Y|Hue|Sat|RGB|ColorMode|ZoneStatus|ZoneType|CurrentPositionLiftPercentage|OccupiedHeatingSetpoint|TempTarget|SystemMode|TuyaPreset|TuyaForceMode)$/;
+const HIDE=/^(Power|Dimmer|CT|X|Y|Hue|Sat|RGB|ColorMode|ZoneStatus|ZoneType|CurrentPositionLiftPercentage|OccupiedHeatingSetpoint|TempTarget|OccupiedCoolingSetpoint|SystemMode|TuyaPreset|TuyaForceMode)$/;
 function values(d,all){const o=[];if(d.action)o.push(`<div><span class="mut">Ultimo comando</span><b>${esc(d.action.x)} <span class="mut sm">${ago(d.action.at)}</span></b></div>`);
   for(const k in d.st)if(!HIDE.test(k)&&(A[k]||all&&!/^[0-9A-F]{4}[_/]/i.test(k)))o.push(`<div><span class="mut">${esc(A[k]?.[0]||k)}</span><b class="num ${ALR.test(k)&&d.st[k]?'bad':''}">${fmt(k,d.st[k])}</b></div>`);
   return o.length?`<div class="vals">${o.join('')}</div>`:''}
@@ -677,12 +687,12 @@ const D={
  console(d){const L=S.log.filter(l=>l.p.includes(d.id)||d.name&&l.p.includes('"'+d.name+'"')).slice(0,25);return`<form class="panel" data-f="zbsend" data-d="${d.id}"><h2>Invia al dispositivo</h2><div class="fg"><label class="f">Azione<select name="op"><option value="Send">Comando (Send)</option><option value="Read">Lettura (Read)</option><option value="Write">Scrittura (Write)</option></select></label><label class="f">Endpoint<select name="ep"><option value="">Automatico</option>${d.eps.map(e=>`<option>${e}</option>`).join('')}</select></label></div><label class="f">Contenuto JSON<textarea name="j" class="mono" rows="3" spellcheck="false">{"Power":"toggle"}</textarea></label><div><button class="btn p">Invia</button></div><p class="sm mut">Esempi: Send <code>{"Dimmer":128}</code>, Read <code>{"Power":true}</code>, Write <code>{"OccupiedHeatingSetpoint":21}</code>, comando grezzo <code>"0006!02"</code>.</p></form>${L.length?`<div class="log">${L.map(l=>`<div data-k="c${l.n}"><span class="mut">${l.at.toLocaleTimeString('it-IT')}</span><span class="${l.dir==='→'?'warn':'ok'}">${l.dir}</span><span>${esc(l.p)}</span></div>`).join('')}</div>`:''}`}
 };
 D.crono=d=>{if(!S.br)readBridge();const k=mkey(d),o=draftOf(d),sv=S.sched[k],p=plan(o),df=dirty(d),bz=!!S.busy,cq=S.br?.full&&o.by==='t'?compile({...S.sched,[k]:norm(o)}):null,oth=list().filter(x=>x!==d&&kind(x)==='thermostat'),dv=`data-d="${d.id}"`;
-  const w=d.st.SystemMode===0?'Il termostato è spento: il programma cambia la temperatura impostata ma non lo accende. Metti il modo su Caldo.':d.st.SystemMode===1||d.st.TuyaPreset===1?'Il termostato segue anche un proprio programma interno, che può cambiare la temperatura. Mettilo su Caldo o Manuale.':'';
+  const w=d.st.SystemMode===0?'Il termostato è spento: il programma cambia la temperatura impostata ma non lo accende. Metti il modo su Caldo.':d.st.SystemMode===3?'Il termostato è in modo Freddo: il programma regola solo il riscaldamento.':d.st.SystemMode===1||d.st.TuyaPreset===1?'Il termostato segue anche un proprio programma interno, che può cambiare la temperatura. Mettilo su Caldo o Manuale.':'';
   const dsel=(n,x)=>`<select name="${n}">${DAY.map((y,i)=>`<option value="${i}">${y}</option>`).join('')}${x||''}</select>`,tsel=(n,v)=>`<select name="${n}">${Array.from({length:49},(_,i)=>`<option value="${i}" ${i===v?'selected':''}>${hm(i)}</option>`).join('')}</select>`;
   return`<section class="panel"><div class="row sp"><label class="c"><input type="checkbox" class="sw" role="switch" data-live="1" data-ch="con" ${dv} ${o.on?'checked':''}><b>Programma ${o.on?'attivo':'spento'}</b></label><div class="row">${df&&sv?'<span class="warn sm">Modifiche non salvate</span>':''}${df&&sv?`<button class="btn" data-a="cundo" ${dv}>Annulla modifiche</button>`:''}<button class="btn p" data-a="csave" ${dv} ${df&&!bz?'':'disabled'}>${bz?'Scrittura…':'Salva programma'}</button></div></div>
    <p>${esc(sv?planText(sv):'Programma non ancora salvato.')}</p>${execLine(d,sv||o)}${w?`<p class="note warn">${w}</p>`:''}</section>
-  <section class="panel"><h2>Dove funziona il programma</h2><div class="where" role="radiogroup" aria-label="Dove funziona il programma">${Object.entries(BY).map(([v,[t,x]])=>{const no=v==='z'&&isTuya(d);return`<label class="${o.by===v?'sel':''}"><input type="radio" name="by" value="${v}" data-live="1" data-ch="cby" ${dv} ${o.by===v?'checked':''} ${no?'disabled':''}><span><b>${t}</b><br><span class="sm mut">${no?'Non disponibile per i Tuya TS0601, che usano un formato proprio.':x}</span></span></label>`}).join('')}</div>
-   ${cq?`<p class="sm ${cq.err?'bad':'mut'}">${esc(cq.err||`Con questo programma il bridge userà ${cq.need} timer su 16.`)}</p>`:''}${o.by==='z'?`<div class="row"><p class="sm mut grow">${d.st['0201/0022']!=null?`Il termostato dichiara fino a ${esc(d.st['0201/0022'])} fasce al giorno.`:'Non è ancora noto se questo modello lo supporta.'}</p><button class="btn" data-a="czcheck" ${dv}>Verifica compatibilità</button></div>`:''}</section>
+  <section class="panel"><h2>Dove funziona il programma</h2><div class="where" role="radiogroup" aria-label="Dove funziona il programma">${Object.entries(BY).map(([v,[t,x]])=>{const no=v==='z'&&noWeek(d);return`<label class="${o.by===v?'sel':''}"><input type="radio" name="by" value="${v}" data-live="1" data-ch="cby" ${dv} ${o.by===v?'checked':''} ${no?'disabled':''}><span><b>${t}</b><br><span class="sm mut">${no?isTuya(d)?'Non disponibile per i Tuya TS0601, che usano un formato proprio.':'Non disponibile: questo modello non ha un programma settimanale interno.':x}</span></span></label>`}).join('')}</div>
+   ${cq?`<p class="sm ${cq.err?'bad':'mut'}">${esc(cq.err||`Con questo programma il bridge userà ${cq.need} timer su 16.`)}</p>`:''}${o.by==='z'&&!noWeek(d)?`<div class="row"><p class="sm mut grow">${d.st['0201/0022']!=null?`Il termostato dichiara fino a ${esc(d.st['0201/0022'])} fasce al giorno.`:'Non è ancora noto se questo modello lo supporta.'}</p><button class="btn" data-a="czcheck" ${dv}>Verifica compatibilità</button></div>`:''}</section>
   <section class="panel"><h2>Temperature</h2><div class="fg">${LV.map((n,i)=>`<label class="f"><span class="row sm" style="gap:7px"><i class="key l${i+1}"></i>${n} (°C)</span><input type="number" min="5" max="30" step="0.5" value="${o.t[i]}" data-live="1" data-ch="ct_" data-i="${i}" ${dv}></label>`).join('')}</div></section>
   <section class="panel"><div class="row sp"><h2>Settimana</h2><div class="row" role="group" aria-label="Livello da disegnare">${LV.map((n,i)=>`<button class="btn ${S.brush===i?'on':''}" aria-pressed="${S.brush===i}" data-a="brush" data-v="${i}"><i class="key l${i+1}"></i>${n}</button>`).join('')}</div></div>
    <p class="sm mut">Scegli un livello e trascina sulla griglia. Ogni casella vale mezz’ora. <span id="cinfo" class="num" data-keep="1"></span></p>
@@ -743,7 +753,7 @@ const Act={
  probe(e){user('ZbProbe',e.dataset.d);setTimeout(()=>cmd('ZbInfo',e.dataset.d),5000);toast('Rilettura richiesta')},
  sh(e){const d=G(e.dataset.d);zs(d,{Send:{[e.dataset.v]:true}});clearTimeout(d.sh);d.sh=setTimeout(()=>rd(d,['CurrentPositionLiftPercentage']),12000)},
  brush(e){S.brush=+e.dataset.v},csave(e){const d=G(e.dataset.d);saveMany({[mkey(d)]:norm(draftOf(d))}).then(ok=>ok&&toast('Programma salvato e verificato'))},ctimok(){const c=S.pendingSave;S.pendingSave=null;close();if(c)saveMany(c,true).then(ok=>ok&&toast('Programma salvato e verificato'))},
- cread(){readBridge()},cresend(){applyBridgeUi()},czread(e){toast('Lettura richiesta al termostato');readZcl(G(e.dataset.d))},czcheck(e){const d=G(e.dataset.d);zs(d,{Cluster:0x201,Read:[33,34,37]});toast('Richiesta inviata. Se il termostato è a batteria, sveglialo.')},
+ cread(){readBridge()},cresend(){applyBridgeUi()},czread(e){toast('Lettura richiesta al termostato');readZcl(G(e.dataset.d))},czcheck(e){const d=G(e.dataset.d);askWeek(d);toast('Richiesta inviata. Se il termostato è a batteria, sveglialo.')},
  ctz(){user('Backlog0','Timezone 99; TimeStd 0,0,10,1,3,60; TimeDst 0,0,3,1,2,120');setTimeout(()=>cmd('Status','7'),1500)},chold(e){const k=mkey(G(e.dataset.d)),o={...S.sched[k],hold:!S.sched[k].hold};saveMany({[k]:o}).then(ok=>ok&&toast(o.hold?'Assenza iniziata':'Programma ripreso'))},
  cundo(e){delete S.draft[mkey(G(e.dataset.d))]},cback(e){draftOf(G(e.dataset.d)).away=null},cdel:e=>modal('cdel',{d:e.dataset.d}),cdel2(e){const k=mkey(G(e.dataset.d));close();saveMany({[k]:null}).then(ok=>ok&&toast('Programma eliminato'))},
  binds(e){user('ZbBindState',e.dataset.d);toast('Lettura richiesta')},
@@ -768,7 +778,7 @@ const Ch={
  color(e){const d=G(e.dataset.d),[x,y]=xyOf(e.value);d.st.RGB=e.value.slice(1);zs(d,{Send:{Color:x+','+y}})},
  cby(e){draftOf(G(e.dataset.d)).by=e.value},con(e){draftOf(G(e.dataset.d)).on=e.checked},ct_(e){const v=Math.round(+e.value*2)/2,o=draftOf(G(e.dataset.d));if(v>=5&&v<=30)o.t[+e.dataset.i]=v;else toast('La temperatura deve essere tra 5 e 30 °C.',1);e.value=o.t[+e.dataset.i]},caway(e){draftOf(G(e.dataset.d)).away=e.value||null},
  lift(e){setAttr(G(e.dataset.d),'CurrentPositionLiftPercentage',+e.value,{ShutterLift:+e.value})},
- heat(e){const d=G(e.dataset.d),v=+e.value;d.st.TempTarget=v;zs(d,{Write:{[isTuya(d)?'TuyaTempTarget':'OccupiedHeatingSetpoint']:v}});if(!isTuya(d))setTimeout(()=>rd(d,['OccupiedHeatingSetpoint']),2000)},
+ heat(e){const d=G(e.dataset.d),v=+e.value,a=cooling(d)?'OccupiedCoolingSetpoint':setAttrName(d);d.st[cooling(d)?a:'TempTarget']=v;zs(d,{Write:{[a]:v}});if(!isTuya(d))setTimeout(()=>rd(d,[a]),2000)},
  mode(e){const d=G(e.dataset.d),k=e.dataset.m;if(e.value==='')return;d.st[k]=+e.value;zs(d,{Write:{[k]:+e.value}});if(k==='SystemMode')setTimeout(()=>zs(d,TH),2000);e.blur()},
  gdim(e){user('ZbSend',{Group:+e.dataset.g,Send:{Dimmer:+e.value}});after(e.dataset.g,'Dimmer')},gct(e){user('ZbSend',{Group:+e.dataset.g,Send:{CT:+e.value}});after(e.dataset.g,'CT')},
  gadd(e){if(e.value)zs(G(e.value),{Send:{AddGroup:+e.dataset.g}});e.value='';e.blur()},gadd2(e){if(e.value)zs(G(e.dataset.d),{Send:{AddGroup:+e.value}});e.value='';e.blur()},
@@ -790,7 +800,7 @@ const F={
  rep(f){const mi=+f.mi.value,ma=+f.ma.value;if(ma&&ma<mi)return toast('Il massimo deve essere maggiore del minimo.',1);zs(G(f.dataset.d),{Config:{[f.at.value]:{MinInterval:mi,MaxInterval:ma,ReportableChange:+f.ch.value}}},+f.ep.value||0);toast('Configurazione inviata')},
  cband(f){const o=draftOf(G(f.dataset.d)),a=+f.a.value,b=+f.b.value,l=f.l.value,set=(i,x,y)=>{o.d[i]=o.d[i].slice(0,x)+l.repeat(y-x)+o.d[i].slice(y)};if(a===b)return toast('L’ora di inizio e quella di fine coincidono.',1);if(b<a)return toast('L’ora di fine deve venire dopo quella di inizio. Per la notte usa due fasce.',1);days(f.g.value).forEach(i=>set(i,a,b))},
  ccopy(f){const o=draftOf(G(f.dataset.d)),x=o.d[+f.s.value];days(f.g.value).forEach(i=>o.d[i]=x)},
- cother(f){const o=S.sched[mkey(G(f.dataset.d))],L=list().filter(x=>x.id!==f.dataset.d&&kind(x)==='thermostat'&&(f.to.value==='*'||x.id===f.to.value));saveMany(Object.fromEntries(L.map(x=>[mkey(x),norm({...o,by:o.by==='z'&&isTuya(x)?'t':o.by})]))).then(ok=>ok&&toast(`Programma copiato su ${L.length} termostat${L.length>1?'i':'o'}`))},
+ cother(f){const o=S.sched[mkey(G(f.dataset.d))],L=list().filter(x=>x.id!==f.dataset.d&&kind(x)==='thermostat'&&(f.to.value==='*'||x.id===f.to.value));saveMany(Object.fromEntries(L.map(x=>[mkey(x),norm({...o,by:o.by==='z'&&noWeek(x)?'t':o.by})]))).then(ok=>ok&&toast(`Programma copiato su ${L.length} termostat${L.length>1?'i':'o'}`))},
  bind(f){const d=G(f.dataset.d),t=f.to.value,p={Device:d.id,Endpoint:+f.ep.value,Cluster:+f.cl.value};if(t[0]==='g')p.ToGroup=+t.slice(1);else if(t!=='c'){p.ToDevice=t;p.ToEndpoint=+f.te.value||G(t)?.eps[0]||1}user('ZbBind',p);toast('Binding inviato')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){Act[b.dataset.a](b);draw()}});

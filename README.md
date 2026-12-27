@@ -94,7 +94,7 @@ Per ogni programma si sceglie dove funziona. Una volta salvato, la pagina può r
 | Dove | Come | Limiti |
 |---|---|---|
 | **Nel bridge Tasmota** (predefinito) | Timer e Regole di Tasmota | 16 timer in tutto, condivisi tra i termostati |
-| **Dentro il termostato** | Programma settimanale Zigbee standard (cluster `0x0201`) | Solo modelli che lo supportano, non i Tuya `TS0601` |
+| **Dentro il termostato** | Programma settimanale Zigbee standard (cluster `0x0201`) | Solo modelli che lo supportano, non i Tuya `TS0601` né i Vimar `WheelThermostat_v1.0` |
 | **In Domoticz** | Plugin dalla versione 1.2.0 | Domoticz deve restare acceso |
 
 - La pagina usa solo Timer e Regole liberi e non tocca quelli già presenti. Dopo ogni salvataggio rilegge il bridge e verifica.
