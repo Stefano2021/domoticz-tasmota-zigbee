@@ -68,7 +68,7 @@ I dati nelle immagini sono inventati: usa quelli del tuo impianto.
 
 ## Pagina web per gestire la rete Zigbee
 
-[`web/tasmota-zigbee.html`](web/tasmota-zigbee.html) è una pagina indipendente dal plugin, in stile Zigbee2MQTT. Serve ad abbinare, rinominare e rimuovere i dispositivi, comandarli, e gestire gruppi, binding, reporting e mappa della rete.
+[`web/tasmota-zigbee.html`](web/tasmota-zigbee.html) è una pagina indipendente dal plugin, in stile Zigbee2MQTT. Serve ad abbinare, rinominare e rimuovere i dispositivi, comandarli, e gestire gruppi, scene, binding, reporting e mappa della rete.
 
 1. Scarica il file e aprilo nel browser. **Prova con dati simulati** la mostra senza broker.
 2. Il broker deve accettare connessioni WebSocket. In Mosquitto:
@@ -103,6 +103,21 @@ Per ogni programma si sceglie dove funziona. Una volta salvato, la pagina può r
 - Il termostato va messo su *Caldo* o *Manuale*, altrimenti il suo programma interno può interferire.
 - Una temperatura cambiata a mano resta valida fino alla fascia successiva.
 - Una copia dei programmi resta sul broker, in `tasmota-zigbee-ui/<topic>/`.
+
+### Scene
+
+Una scena riporta le luci, le prese e le tapparelle di un gruppo ai valori salvati, con un solo comando. I valori restano nella memoria dei dispositivi, quindi la scena funziona anche a pagina chiusa.
+
+![Una scena nella pagina web, con dati di esempio](img/scene.png)
+
+1. In **Gruppi** crea un gruppo e aggiungi i dispositivi.
+2. In **Scene** premi **Nuova scena**. Puoi memorizzare lo stato attuale dei dispositivi o scegliere tu i valori di ognuno.
+3. Premi **Richiama** per attivarla. Per farlo da Domoticz, da una Regola o da un altro programma usa il comando indicato nella scheda, per esempio `ZbSend {"Group":100,"Send":{"RecallScene":"100,1"}}`.
+
+- Non tutti i dispositivi hanno le scene (cluster `0x0005`) o memoria libera. In quel caso i valori li invia la pagina, quando la scena si richiama da qui; il comando Tasmota da solo non agisce su di loro.
+- **Leggi le scene dai dispositivi** trova anche le scene create da altri programmi. I nomi non sono salvati nei dispositivi ma sul broker, in `tasmota-zigbee-ui/<topic>/scene`.
+- Il bianco è salvato come colore, perché le scene Zigbee non hanno la temperatura di colore.
+- I dispositivi con più uscite salvano solo la prima. I termostati sono esclusi.
 
 ### Lettura e scrittura come Zigbee2MQTT
 

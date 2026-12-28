@@ -42,6 +42,10 @@ function onMessage(topic, payload, retain) {
     } catch {}
     if (subTopic === 'plugin') {
       app.domoticzPlugin = isObject(o) ? o : null;
+    } else if (subTopic === 'scene') {
+      if (!app.sceneJob) {
+        onScenes(o);
+      }
     } else {
       const meta = /^(sched|crono)\/(.+)$/.exec(subTopic);
       if (meta) {
@@ -338,7 +342,7 @@ const REMOTE_COMMAND = /^(0005|0006|0008|0300|0102|F021|FCCC)!/i;
 
 /** Chiavi che non sono valori da mostrare. */
 const IGNORED_KEYS =
-  /^(Device|Cluster|Read|ReadNames|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Manufacturer|Reachable|LastSeen|LastSeenEpoch|BatteryLastSeenEpoch|LinkQuality|HueEmulation|Matter|Light|ReadConfig|ConfigResponse|(Get|Add|Remove)Group.*|ZoneStatusChange|TRVWindowOpen|TuyaWindowDetection|EurotronicHostFlags|ThermostatRunningMode|ThermostatRunningState|RGBb|PressureUnit)$/;
+  /^(Device|Cluster|Read|ReadNames|Endpoint|Group|Endpoints|Config|Names?|IEEEAddr|ModelId|Manufacturer|Reachable|LastSeen|LastSeenEpoch|BatteryLastSeenEpoch|LinkQuality|HueEmulation|Matter|Light|ReadConfig|ConfigResponse|(Get|Add|Remove)Group.*|(Add|View|Remove|Store)Scene.*|RemoveAllScenes.*|GetSceneMembership.*|GroupId|SceneId|ScenePayload|Capacity|ZoneStatusChange|TRVWindowOpen|TuyaWindowDetection|EurotronicHostFlags|ThermostatRunningMode|ThermostatRunningState|RGBb|PressureUnit)$/;
 
 /** Aggiorna un dispositivo con i dati ricevuti. source: ZbReceived (dal vivo) oppure ZbInfo (memoria del bridge). */
 function mergeDevice(device, data, source, retain) {
@@ -466,6 +470,7 @@ function mergeDevice(device, data, source, retain) {
   }
   if ('RemoveGroupStatus' in data && okStatus.includes(data.RemoveGroupStatus)) {
     groups = currentGroups.filter((x) => x !== data.RemoveGroup);
+    forgetSceneMember(device, data.RemoveGroup);
   }
   if (groups) {
     app.meta.members[deviceKey(device)] = groups;

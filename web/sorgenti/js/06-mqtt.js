@@ -29,6 +29,8 @@ function resetState() {
     members: {},
   };
   app.schedules = {};
+  app.scenes = {};
+  app.sceneJob = null;
   app.drafts = {};
   app.domoticzPlugin = null;
   app.bridgeSettings = null;

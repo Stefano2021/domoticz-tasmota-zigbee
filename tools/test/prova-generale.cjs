@@ -486,6 +486,18 @@ const { chromium } = require('playwright');
   );
   await W(300);
   ok('plugin attivo', /Eseguito da Domoticz, plugin 1.2.0/.test(await txt('main')));
+  // scene: conservate sul broker e ritrovate da una pagina appena aperta
+  await pg.evaluate(() => saveScene({ name: 'Relax', group: 100, id: 7, transition: 0 }, null));
+  await W(300);
+  ok('scena sul broker', JSON.parse(ret.scene || '{}')['100-7']?.name === 'Relax');
+  const reloaded = await pg.evaluate(async () => {
+    app.scenes = {};
+    mqttClient.unsubscribe(uiTopic() + '/#');
+    mqttClient.subscribe(uiTopic() + '/#');
+    await waitUntil(() => app.scenes['100-7'], 5000);
+    return app.scenes['100-7']?.name;
+  });
+  ok('scena ritrovata', reloaded === 'Relax');
   await pg.setViewportSize({
     width: 390,
     height: 800,

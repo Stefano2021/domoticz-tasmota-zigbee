@@ -140,6 +140,7 @@ const pages = {
         )
   }`;
   },
+  scene: scenesPage,
   mappa() {
     app.mapView ??= innerWidth < 760 ? 'l' : '';
     let M = app.map;
@@ -411,6 +412,15 @@ const dialogs = {
     }
     return `<form data-f="group" data-g="${g ?? ''}" style="display:grid;gap:16px"><h2>${g ? 'Rinomina gruppo' : 'Nuovo gruppo'}</h2><label class="f">Nome<input type="text" name="n" maxlength="40" value="${escapeHtml(g ? app.meta.groups[g].name : '')}" required autofocus></label>${g ? '' : `<label class="f">ID (1–65527)<input type="number" name="id_" min="1" max="65527" value="${n}" required></label>`}${dialogFooter(`<button class="btn p">${g ? 'Salva nome' : 'Crea gruppo'}</button>`)}</form>`;
   },
+  scene: sceneDialog,
+  sceneStore(m) {
+    const scene = app.scenes[m.key];
+    return `<h2>Sostituire i valori di “${escapeHtml(scene?.name)}”?</h2><p>La scena prenderà lo stato attuale di tutti i dispositivi del gruppo.</p>${dialogFooter(`<button class="btn p" data-a="sceneStore2" data-n="${m.key}">Sostituisci valori</button>`)}`;
+  },
+  sceneDelete(m) {
+    const scene = app.scenes[m.key];
+    return `<h2>Eliminare la scena “${escapeHtml(scene?.name)}”?</h2><p>Verrà tolta anche dalla memoria dei dispositivi.</p>${dialogFooter(`<button class="btn d" data-a="sceneDelete2" data-n="${m.key}">Elimina scena</button>`)}`;
+  },
   delg(m) {
     const devices = deviceList().filter((d) => groupsOfDevice(d).includes(+m.g)).length;
     return `<h2>Eliminare ${escapeHtml(app.meta.groups[m.g]?.name || 'il gruppo ' + m.g)}?</h2><p>${devices ? `A ${devices} dispositiv${devices > 1 ? 'i' : 'o'} verrà chiesto di uscire dal gruppo.` : 'Il gruppo non ha membri noti.'}</p>${dialogFooter(`<button class="btn d" data-a="delg2" data-g="${m.g}">Elimina gruppo</button>`)}`;
@@ -483,6 +493,7 @@ function render() {
         }
       : {}),
     gruppi: 'Gruppi',
+    scene: 'Scene',
     mappa: 'Mappa',
     log: 'Log',
     impostazioni: 'Impostazioni',

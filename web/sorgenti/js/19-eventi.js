@@ -270,6 +270,20 @@ const clickActions = {
     );
     toast(`Lettura richiesta a ${devices.length} dispositivi`);
   },
+  sceneNew: () => openSceneEditor(null),
+  sceneEdit: (element) => openSceneEditor(app.scenes[element.dataset.n]),
+  sceneRead: () => readScenesFromDevices(),
+  sceneRecall: (element) => recallScene(app.scenes[element.dataset.n]),
+  sceneStore: (element) => openDialog('sceneStore', { key: element.dataset.n }),
+  sceneStore2(element) {
+    closeDialog();
+    saveScene(app.scenes[element.dataset.n], null);
+  },
+  sceneDelete: (element) => openDialog('sceneDelete', { key: element.dataset.n }),
+  sceneDelete2(element) {
+    closeDialog();
+    deleteScene(app.scenes[element.dataset.n]);
+  },
   newg: () => openDialog('group'),
   reng: (element) =>
     openDialog('group', {
@@ -292,6 +306,7 @@ const clickActions = {
       }
     }
     delete app.meta.groups[g];
+    forgetGroupScenes(g);
     saveMeta();
     closeDialog();
   },
@@ -483,6 +498,7 @@ function finishBackup() {
             data: new Date().toISOString(),
             ZbStatus2: items,
             ui: app.meta,
+            scene: app.scenes,
             cronotermostato: app.schedules,
           },
           null,
@@ -508,6 +524,16 @@ function finishBackup() {
 
 /** Valore cambiato: data-ch="nome". */
 const changeActions = {
+  sceneField(element) {
+    const isNumber = ['group', 'transition'].includes(element.dataset.n);
+    changeSceneDraft(element.dataset.n, isNumber ? +element.value : element.value);
+  },
+  sceneValue(element) {
+    const { n: field, d: ieee } = element.dataset;
+    const value =
+      element.type === 'checkbox' ? element.checked : field === 'color' ? element.value : +element.value;
+    changeSceneDraft(field, field === 'Power' ? +value : value, ieee);
+  },
   zoff(element) {
     const o = ((app.skippedSteps ??= {})[element.dataset.d] ??= {});
     if (element.checked) {
@@ -728,6 +754,10 @@ const changeActions = {
         };
         saveMeta();
       }
+      if (isObject(j.scene)) {
+        onScenes(j.scene);
+        publishScenes();
+      }
       if (isObject(j.cronotermostato)) {
         const c = {};
         for (const k in j.cronotermostato) {
@@ -777,6 +807,10 @@ const inputActions = {
 
 /** Modulo inviato: data-f="nome". */
 const submitActions = {
+  scene(form) {
+    app.sceneDraft.name = form.sceneName.value;
+    submitSceneDraft();
+  },
   login(f) {
     const d = Object.fromEntries(new FormData(f));
     let u = d.url.trim();

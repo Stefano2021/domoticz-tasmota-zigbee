@@ -148,7 +148,7 @@ nav {
   flex: 1;
 }
 nav a {
-  padding: 15px 11px 12px;
+  padding: 15px 8px 12px;
   text-decoration: none;
   color: var(--mut);
   border-bottom: 3px solid transparent;
@@ -1149,4 +1149,23 @@ details summary {
 }
 .zcnt b {
   font-size: 20px;
+}
+
+/* finestra delle scene: valori di un dispositivo */
+.scene-device {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--sf2);
+}
+
+/* colore salvato in una scena */
+.swatch {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 1px solid var(--mut);
+  border-radius: 3px;
+  vertical-align: -2px;
 }

@@ -20,7 +20,7 @@ Non usa framework: è JavaScript semplice, diviso in file per argomento. `tools/
 | `05-dispositivi.js` | Riconoscimento dei dispositivi, nomi e unità dei valori |
 | `06-mqtt.js`, `07-messaggi.js` | Collegamento, coda dei comandi, messaggi in arrivo |
 | `08-azioni.js` | Letture e comandi verso i dispositivi |
-| `09-cronotermostato.js`, `10-mappa.js`, `11-reporting.js` | Una funzione per file |
+| `09-cronotermostato.js`, `10-mappa.js`, `11-reporting.js`, `11-scene.js` | Una funzione per file |
 | `12-` … `16-z2m-*.js`, `13-zcl.js` | Dati e procedure di Zigbee2MQTT, codifica dei messaggi Zigbee |
 | `17-componenti.js`, `18-viste.js` | HTML delle schermate |
 | `19-eventi.js` | Risposte a clic, campi e moduli |
@@ -56,6 +56,9 @@ Nell'HTML il collegamento con il codice è in questi attributi:
 | `devices` | `Map`: indirizzo breve -> dispositivo |
 | `meta` | Gruppi, tipi scelti a mano, appartenenze. Salvati sul broker |
 | `schedules`, `drafts` | Programmi del cronotermostato salvati e in modifica |
+| `scenes` | Scene, con chiave `<gruppo>-<ID>`. Salvate sul broker; la struttura è descritta in `11-scene.js` |
+| `sceneDraft`, `sceneJob` | Scena in modifica; salvataggio o lettura in corso |
+| `featureBusy` | Dispositivo di cui si aspetta la risposta: i suoi messaggi finiscono in `replies` |
 | `bridgeSettings` | Timer e Regole letti dal bridge |
 | `bindings`, `reporting` | Binding e reporting letti dai dispositivi |
 | `join` | Abbinamento in corso |
@@ -76,7 +79,7 @@ Nell'HTML il collegamento con il codice è in questi attributi:
 
 ### Topic usati per conservare i dati (con retain)
 
-`tasmota-zigbee-ui/<topic>` gruppi e tipi, `…/crono/<IEEE>` programmi eseguiti dal bridge o dal termostato, `…/sched/<IEEE>` programmi eseguiti da Domoticz, `…/plugin` segnale di vita del plugin.
+`tasmota-zigbee-ui/<topic>` gruppi e tipi, `…/scene` scene, `…/crono/<IEEE>` programmi eseguiti dal bridge o dal termostato, `…/sched/<IEEE>` programmi eseguiti da Domoticz, `…/plugin` segnale di vita del plugin.
 
 ## Plugin Domoticz
 

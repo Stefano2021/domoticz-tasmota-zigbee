@@ -8,7 +8,7 @@
     "estrai": "node estrai-z2m.mjs ../dati/zigbee2mqtt.json",
     "formatta": "prettier --write ../web/sorgenti/js ../web/sorgenti/stile.css test \"*.mjs\"",
     "controlla": "npm run pagina && eslint .controllo/pagina.js",
-    "prova": "npm run pagina && node test/prova-generale.cjs && node test/prova-zigbee2mqtt.cjs"
+    "prova": "npm run pagina && node test/prova-generale.cjs && node test/prova-zigbee2mqtt.cjs && node test/prova-scene.cjs"
   },
   "dependencies": {
     "mqtt": "5.18.1",

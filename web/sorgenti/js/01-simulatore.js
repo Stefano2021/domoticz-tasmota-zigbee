@@ -288,6 +288,7 @@ function createSim(emit, opt = {}) {
   add('0x2773', 'Telecomando ingresso', '0x000474000B2C3D4E', 'Remote switch', 'Legrand', [1], [], {}, 120, {
     batt: 90,
   });
+  find0('0x8959').noScenes = true; // per provare un dispositivo senza cluster 0x0005
   find0('0x1831').cls = ['0x0000', '0x0003', '0x0006', '0x000F', '0xFC01'];
   find0('0x2773').cls = ['0x0000', '0x0001', '0x0003', '0x0020'];
   const so = {
@@ -426,6 +427,106 @@ function createSim(emit, opt = {}) {
       },
       'ZbInfo',
     );
+  /* Scene, cluster 0x0005: comando con nome {"RecallScene":"100,1"} oppure grezzo "0005!05/640001" */
+  function readSceneCommand(command) {
+    const raw = /^0005!([0-9A-F]{2})\/?([0-9A-F]*)$/i.exec(typeof command === 'string' ? command : '');
+    if (raw) {
+      return { id: parseInt(raw[1], 16), bytes: (raw[2].match(/../g) || []).map((x) => parseInt(x, 16)) };
+    }
+    const names = { ViewScene: 1, RemoveScene: 2, StoreScene: 4, RecallScene: 5, GetSceneMembership: 6 };
+    for (const name in names) {
+      if (command?.[name] != null) {
+        const [group, scene] = String(command[name]).split(',').map(Number);
+        return { id: names[name], bytes: [group & 255, group >> 8, scene || 0] };
+      }
+    }
+    return null;
+  }
+  /* d.scenes: { "<gruppo>,<scena>": byte che seguono gruppo e scena in AddScene } */
+  function sceneCommand(d, { id, bytes }, isGroupcast) {
+    const command = '0005!' + id.toString(16).toUpperCase().padStart(2, '0');
+    if (d.noScenes) {
+      if (!isGroupcast) {
+        emit('tele', 'RESULT', {
+          ZbResponse: {
+            Device: d.Device,
+            Command: command,
+            Status: 129,
+            StatusMessage: 'UNSUP_CLUSTER_COMMAND',
+            Endpoint: 1,
+          },
+        });
+      }
+      return;
+    }
+    const hex = (list) => list.map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
+    const group = bytes[0] | (bytes[1] << 8);
+    const key = group + ',' + bytes[2];
+    const scenes = (d.scenes ??= {});
+    const s = d.st;
+    const inGroup = d.groups.includes(group);
+    const reply = (name, Status, extra) =>
+      rec(d, {
+        [name + 'Status']: Status,
+        [name + 'StatusMsg']: Status ? 'ERROR' : 'SUCCESS',
+        GroupId: group,
+        ...(id === 6 ? {} : { SceneId: bytes[2] }),
+        ...extra,
+      });
+    if (id === 5) {
+      const data = scenes[key];
+      for (let i = 3; data && i + 3 <= data.length; i += 3 + data[i + 2]) {
+        const cluster = data[i] | (data[i + 1] << 8);
+        const value = data[i + 3];
+        if (cluster === 6) {
+          s.Power = value;
+        } else if (cluster === 8) {
+          s.Dimmer = value;
+        } else if (cluster === 0x102) {
+          s.CurrentPositionLiftPercentage = value;
+        } else if (cluster === 0x300) {
+          s.X = value | (data[i + 4] << 8);
+          s.Y = data[i + 5] | (data[i + 6] << 8);
+        }
+      }
+    } else if (id === 0) {
+      if (inGroup) {
+        scenes[key] = bytes.slice(3);
+      }
+      reply('AddScene', inGroup ? 0 : 133);
+    } else if (id === 4) {
+      if (inGroup) {
+        const data = [0, 0, 0];
+        if (s.Power != null) {
+          data.push(6, 0, 1, +s.Power);
+        }
+        if (s.Dimmer != null) {
+          data.push(8, 0, 1, s.Dimmer);
+        }
+        if (s.X != null) {
+          data.push(0, 3, 4, s.X & 255, s.X >> 8, s.Y & 255, s.Y >> 8);
+        }
+        if (s.CurrentPositionLiftPercentage != null) {
+          data.push(2, 1, 1, s.CurrentPositionLiftPercentage);
+        }
+        scenes[key] = data;
+      }
+      reply('StoreScene', inGroup ? 0 : 133);
+    } else if (id === 1) {
+      reply('ViewScene', scenes[key] ? 0 : 139, { ScenePayload: hex(scenes[key] || []) });
+    } else if (id === 2) {
+      const existed = key in scenes;
+      delete scenes[key];
+      if (!isGroupcast) {
+        reply('RemoveScene', existed ? 0 : 139);
+      }
+    } else if (id === 6) {
+      const ids = Object.keys(scenes)
+        .filter((k) => k.startsWith(group + ','))
+        .map((k) => +k.split(',')[1]);
+      reply('GetSceneMembership', 0, { Capacity: 16, ScenePayload: hex([ids.length, ...ids]) });
+    }
+  }
   function send(p) {
     const lc = {};
     for (const k in p) {
@@ -439,6 +540,10 @@ function createSim(emit, opt = {}) {
       });
     }
     done('ZbSend');
+    const sceneCall = readSceneCommand(lc.send);
+    if (sceneCall) {
+      return t.forEach((d) => later(() => d.reach && sceneCommand(d, sceneCall, g != null)));
+    }
     const w = /^0201!(\d\d)\/?(.*)$/.exec(typeof lc.send === 'string' ? lc.send : '');
     if (w) {
       const d = t[0];
