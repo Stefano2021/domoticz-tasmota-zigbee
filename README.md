@@ -133,3 +133,7 @@ npm run estrai
 ```
 
 La pagina include i dati di zigbee-herdsman-converters e zigbee-herdsman, con licenza MIT ([testo](dati/LICENSE-zigbee-herdsman.md)), e [MQTT.js](https://github.com/mqttjs/MQTT.js), con licenza MIT ([testo](web/LICENSE-MQTT.js.md)).
+
+## Per chi modifica il codice
+
+I sorgenti della pagina sono in [`web/sorgenti`](web/sorgenti), divisi per argomento e commentati; `web/tasmota-zigbee.html` è il file generato. Si parte da [CONTRIBUIRE.md](CONTRIBUIRE.md); la struttura è descritta in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).

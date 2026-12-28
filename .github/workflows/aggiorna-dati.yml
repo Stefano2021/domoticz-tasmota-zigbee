@@ -16,7 +16,7 @@ jobs:
       - name: Scarica le librerie ed estrai i dati
         working-directory: tools
         run: |
-          npm install --no-audit --no-fund --ignore-scripts
+          npm install --omit=dev --no-audit --no-fund --ignore-scripts
           npm run estrai
       - name: Salva se ci sono novità
         run: |

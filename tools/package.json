@@ -1,8 +1,25 @@
 {
-  "name": "estrai-z2m",
+  "name": "tasmota-zigbee-strumenti",
   "private": true,
   "type": "module",
-  "description": "Estrae cluster e configurazioni dei dispositivi da zigbee-herdsman-converters",
-  "scripts": { "estrai": "node estrai-z2m.mjs ../dati/zigbee2mqtt.json" },
-  "dependencies": { "zigbee-herdsman-converters": "*" }
+  "description": "Strumenti per costruire, controllare e provare la pagina web",
+  "scripts": {
+    "pagina": "node costruisci-pagina.mjs",
+    "estrai": "node estrai-z2m.mjs ../dati/zigbee2mqtt.json",
+    "formatta": "prettier --write ../web/sorgenti/js ../web/sorgenti/stile.css test \"*.mjs\"",
+    "controlla": "npm run pagina && eslint .controllo/pagina.js",
+    "prova": "npm run pagina && node test/prova-generale.cjs && node test/prova-zigbee2mqtt.cjs"
+  },
+  "dependencies": {
+    "mqtt": "5.18.1",
+    "zigbee-herdsman-converters": "*"
+  },
+  "devDependencies": {
+    "aedes": "^2.2.1",
+    "eslint": "^10.0.0",
+    "playwright": "^1.50.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.5.0",
+    "ws": "^8.23.4"
+  }
 }

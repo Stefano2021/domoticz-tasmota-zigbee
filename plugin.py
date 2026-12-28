@@ -36,8 +36,14 @@ import time
 
 import DomoticzEx as Domoticz
 
+# ---------------------------------------------------------------------------------------------
+# Come funziona: onMessage riceve il JSON di Tasmota -> update_device aggiorna un ZigbeeDevice
+# -> sync_units crea e aggiorna le unità di Domoticz. onCommand fa il percorso inverso.
+# Per un sensore nuovo di solito basta una riga in SENSORS o in BINARY.
+# ---------------------------------------------------------------------------------------------
+
 # numeri di unita' fissi: non cambiarli, altrimenti Domoticz crea dei doppioni
-U_MAIN, U_SHUTTER, U_SETPOINT, U_REMOTE, U_MODE, U_PRESET, U_FORCE = 1, 10, 11, 12, 13, 14, 15     # 1..8 = uscite dell'interruttore
+UNIT_MAIN, UNIT_SHUTTER, UNIT_SETPOINT, UNIT_REMOTE, UNIT_MODE, UNIT_PRESET, UNIT_FORCE = 1, 10, 11, 12, 13, 14, 15     # 1..8 = uscite dell'interruttore
 # attributo: (unita', suffisso del nome, Type, SubType, Options)
 SENSORS = {
     'Temperature': (20, 'Temperatura', 80, 5, {}),
@@ -65,42 +71,46 @@ BINARY = {
 }
 # selettori dei termostati. attributo: (unita', nome, [(livello, valore Zigbee, testo)])
 MODES = {
-    'SystemMode': (U_MODE, 'Modo', [(10, 0, 'Spento'), (20, 1, 'Auto'), (30, 4, 'Caldo'), (40, 3, 'Freddo'), (50, 7, 'Ventola')]),
-    'TuyaPreset': (U_PRESET, 'Programma', [(10, 0, 'Assente'), (20, 1, 'Orario'), (30, 2, 'Manuale'), (40, 3, 'Comfort'),
+    'SystemMode': (UNIT_MODE, 'Modo', [(10, 0, 'Spento'), (20, 1, 'Auto'), (30, 4, 'Caldo'), (40, 3, 'Freddo'), (50, 7, 'Ventola')]),
+    'TuyaPreset': (UNIT_PRESET, 'Programma', [(10, 0, 'Assente'), (20, 1, 'Orario'), (30, 2, 'Manuale'), (40, 3, 'Comfort'),
                                            (50, 4, 'Eco'), (60, 5, 'Boost'), (70, 6, 'Complesso')]),
-    'TuyaForceMode': (U_FORCE, 'Forzatura valvola', [(10, 0, 'Normale'), (20, 1, 'Aperta'), (30, 2, 'Chiusa')]),
+    'TuyaForceMode': (UNIT_FORCE, 'Forzatura valvola', [(10, 0, 'Normale'), (20, 1, 'Aperta'), (30, 2, 'Chiusa')]),
 }
 # ZbInfo e i messaggi in tempo reale usano nomi diversi per lo stesso valore
 SETPOINT = ('OccupiedHeatingSetpoint', 'TuyaTempTarget', 'TempTarget')
 VALVE = ('PIHeatingDemand', 'ThSetpoint', 'TuyaValvePosition')
-RE_THERMO = re.compile(r'trv|thermostat|spzb|radiator|sthermo', re.I)
-RE_SHUTTER = re.compile(r'ts130f|shutter|curtain|blind|roller', re.I)
-RE_CONTACT = re.compile(r'contact|door|magnet|ts0203|snzb-04|open.?clos', re.I)
-ZONE_CFG = {1: 'Occupancy', 2: 'Contact', 3: 'Fire', 4: 'Water', 5: 'CO', 7: 'Movement', 8: 'Panic', 9: 'GlassBreak'}
+THERMOSTAT_MODELS = re.compile(r'trv|thermostat|spzb|radiator|sthermo', re.I)
+SHUTTER_MODELS = re.compile(r'ts130f|shutter|curtain|blind|roller', re.I)
+CONTACT_MODELS = re.compile(r'contact|door|magnet|ts0203|snzb-04|open.?clos', re.I)
+ZONE_ATTRIBUTE = {1: 'Occupancy', 2: 'Contact', 3: 'Fire', 4: 'Water', 5: 'CO', 7: 'Movement', 8: 'Panic', 9: 'GlassBreak'}
 ZONE_TYPE = {0x0d: 1, 0x15: 2, 0x28: 3, 0x2a: 4, 0x2b: 5, 0x2d: 7, 0x10f: 8, 0x115: 8, 0x21d: 8, 0x226: 9}
 REMOTE_NAMES = 'Nessuno|On|Off|Toggle|Su|Giu|Stop|Sinistra|Destra'
-REMOTE_CMD = re.compile(r'^(0005|0006|0008|0300|0102)!', re.I)
-SHORT = re.compile(r'^0x[0-9a-f]{1,4}$', re.I)
+REMOTE_COMMAND = re.compile(r'^(0005|0006|0008|0300|0102)!', re.I)
+SHORT_ADDRESS = re.compile(r'^0x[0-9a-f]{1,4}$', re.I)
 MIRED_MIN, MIRED_MAX = 153, 500
 VERSION = '1.2.0'
 
 
 def short_id(v):
-    return '0x%04X' % int(v, 16) if isinstance(v, str) and SHORT.match(v) else None
+    """Normalizza un indirizzo breve Zigbee (0x1A2B); None se non è valido."""
+    return '0x%04X' % int(v, 16) if isinstance(v, str) and SHORT_ADDRESS.match(v) else None
 
 
 def clamp(v, a, b):
+    """Riporta v tra a e b."""
     return max(a, min(b, v))
 
 
 def rgb_to_xy(r, g, b):
+    """Colore RGB (0-255) nelle coordinate X/Y di Zigbee."""
     r, g, b = [((v / 255 + 0.055) / 1.055) ** 2.4 if v / 255 > 0.04045 else v / 255 / 12.92 for v in (r, g, b)]
-    x, y, z = r * .4124 + g * .3576 + b * .1805, r * .2126 + g * .7152 + b * .0722, r * .0193 + g * .1192 + b * .9505
-    t = x + y + z
+    x, y, device = r * .4124 + g * .3576 + b * .1805, r * .2126 + g * .7152 + b * .0722, r * .0193 + g * .1192 + b * .9505
+    t = x + y + device
     return (round(x / t * 65535), round(y / t * 65535)) if t else (20493, 21562)
 
 
 def xy_to_rgb(x, y):
+    """Coordinate X/Y di Zigbee in RGB (0-255)."""
     x, y = x / 65536, max(y / 65536, 0.0001)
     X, Z = x / y, (1 - x - y) / y
     c = [max(0, v) for v in (X * 3.2406 - 1.5372 - Z * .4986, -X * .9689 + 1.8758 + Z * .0415, X * .0557 - .204 + Z * 1.057)]
@@ -108,79 +118,83 @@ def xy_to_rgb(x, y):
     return [round(255 * (12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)) for v in (i / m for i in c)]
 
 
-def valid_schedule(o):
-    return (isinstance(o, dict) and isinstance(o.get('t'), list) and len(o['t']) == 3
-            and all(isinstance(x, (int, float)) and 5 <= x <= 30 for x in o['t'])
-            and isinstance(o.get('d'), list) and len(o['d']) == 7
-            and all(isinstance(x, str) and re.match(r'^[123]{48}$', x) for x in o['d']))
+def valid_schedule(data):
+    """Controlla la struttura di un programma del cronotermostato."""
+    return (isinstance(data, dict) and isinstance(data.get('t'), list) and len(data['t']) == 3
+            and all(isinstance(x, (int, float)) and 5 <= x <= 30 for x in data['t'])
+            and isinstance(data.get('d'), list) and len(data['d']) == 7
+            and all(isinstance(x, str) and re.match(r'^[123]{48}$', x) for x in data['d']))
 
 
-def schedule_now(o, now):
+def schedule_now(data, now):
     """Temperatura prevista e identificativo della fascia in corso: cambia solo quando inizia una fascia nuova."""
-    if o.get('away') and now.strftime('%Y-%m-%d') <= str(o['away']):
-        return o['t'][0], 'assenza %s %s' % (o['away'], o['t'][0])
-    week = ''.join(o['d'])
+    if data.get('away') and now.strftime('%Y-%m-%d') <= str(data['away']):
+        return data['t'][0], 'assenza %s %s' % (data['away'], data['t'][0])
+    week = ''.join(data['d'])
     here = now.weekday() * 48 + now.hour * 2 + now.minute // 30
     back = 0
     while back < 335 and week[(here - back - 1) % 336] == week[here]:
         back += 1
-    temp = o['t'][int(week[here]) - 1]
+    temp = data['t'][int(week[here]) - 1]
     if back == 335:
         return temp, 'sempre %s' % temp
     start = now.replace(minute=now.minute // 30 * 30, second=0, microsecond=0) - datetime.timedelta(minutes=30 * back)
     return temp, '%s %s' % (start.strftime('%Y-%m-%d %H:%M'), temp)
 
 
-class Zig:
+class ZigbeeDevice:
     """Un dispositivo Zigbee, come lo descrive Tasmota."""
     def __init__(self, short):
         self.short, self.ieee, self.name, self.model = short, '', '', ''
-        self.eps, self.cfg, self.st, self.ep = [], [], {}, {}
-        self.batt = self.lqi = self.reach = None
-        self.remote = False
+        self.endpoints, self.config, self.values, self.endpoint_values = [], [], {}, {}
+        self.battery = self.signal = self.reachable = None
+        self.handle_remote = False
         self.zone_seen = self.probes = self.probe_time = 0
 
     def light_channels(self):
-        for c in self.cfg:
+        """Canali della luce dichiarati in ZbConfig (0 = solo acceso/spento), o None."""
+        for c in self.config:
             m = re.match(r'^L[0-9A-F]{2}\.([0-5])$', c, re.I)
             if m:
                 return int(m.group(1))
         return None
 
     def outputs(self):
+        """Endpoint delle uscite comandabili; [0] se l'uscita è una sola."""
         r = []
-        for c in self.cfg:
+        for c in self.config:
             m = re.match(r'^O([0-9A-F]{2})', c, re.I)
             if m and int(m.group(1), 16) and int(m.group(1), 16) not in r:
                 r.append(int(m.group(1), 16))
         return r[:8] if len(r) > 1 else [0]
 
     def kind(self, forced=None):
+        """Tipo di dispositivo. Per riconoscere un modello nuovo si parte da qui."""
         if forced:
             return forced
-        s, m, ch = self.st, self.model.lower(), self.light_channels()
-        if 'CurrentPositionLiftPercentage' in s or RE_SHUTTER.search(m):
+        s, m, ch = self.values, self.model.lower(), self.light_channels()
+        if 'CurrentPositionLiftPercentage' in s or SHUTTER_MODELS.search(m):
             return 'shutter'
-        if {'Setpoint', 'Valve', 'Heating', 'SystemMode', 'TuyaPreset', 'TuyaForceMode'} & s.keys() or RE_THERMO.search(m):
+        if {'Setpoint', 'Valve', 'Heating', 'SystemMode', 'TuyaPreset', 'TuyaForceMode'} & s.keys() or THERMOSTAT_MODELS.search(m):
             return 'thermostat'
-        if self.remote:
+        if self.handle_remote:
             return 'remote'
         if ch or ('Dimmer' in s and ({'CT', 'ColorMode', 'RGB', 'Hue'} & s.keys() or re.search(r'bulb|light|lamp|led|gu10|e27|e14', m))):
             return 'light'
-        if self.batt is not None and re.search(r'remote|button|wireless|on/off switch|ts004', m):
+        if self.battery is not None and re.search(r'remote|button|wireless|on/off switch|ts004', m):
             return 'remote'
-        if self.batt is not None or BINARY.keys() & s.keys():
+        if self.battery is not None or BINARY.keys() & s.keys():
             return 'sensor'
         if 'Dimmer' in s and 'ActivePower' not in s:
             return 'light'
-        if 'Power' in s or any(c[:1] == 'O' for c in self.cfg):
+        if 'Power' in s or any(c[:1] == 'O' for c in self.config):
             return 'switch'
         return 'sensor'
 
 
 class Plugin:
     def __init__(self):
-        self.conn, self.ready, self.zig, self.types = None, False, {}, {}
+        self.conn, self.ready, self.devices, self.types = None, False, {}, {}
         self.asked, self.later = {}, []
         self.sched, self.applied, self.pending = {}, {}, {}      # cronotermostato
         self.last_alive = 0
@@ -203,6 +217,7 @@ class Plugin:
         self.connect()
 
     def connect(self):
+        """Si collega al broker MQTT."""
         self.ready = False
         self.next_try = time.time() + 30
         port = Parameters['Port'].strip()
@@ -226,6 +241,7 @@ class Plugin:
         self.conn, self.ready = None, False
 
     def publish(self, cmd, payload=''):
+        """Invia un comando al bridge Tasmota."""
         if not self.ready:
             Domoticz.Error('Comando non inviato: broker MQTT non collegato.')
             return False
@@ -236,6 +252,7 @@ class Plugin:
         return True
 
     def onHeartbeat(self):
+        """Chiamata da Domoticz ogni 5 secondi: collegamento, comandi rimandati, programmi."""
         if not self.topic:
             return
         now = time.time()
@@ -262,56 +279,60 @@ class Plugin:
         self.later = [x for x in self.later if x[0] > now]
         for x in due:
             self.publish(x[1], x[2])
-        self.chrono(now)
+        self.run_schedules(now)
 
     # ---- cronotermostato: i programmi si creano nella pagina web e arrivano dal broker ----
-    def chrono(self, now):
+    def run_schedules(self, now):
+        """Cronotermostato: imposta la temperatura quando inizia una fascia nuova e verifica che sia stata accettata."""
         local = datetime.datetime.now()
         if now - self.last_alive > 60:          # la pagina web mostra se i programmi sono in esecuzione e con che ora
             self.last_alive = now
             self.conn.Send({'Verb': 'PUBLISH', 'Topic': self.ui_topic + '/plugin', 'Retain': 1, 'Payload': bytearray(json.dumps(
                 {'v': VERSION, 'ts': int(now), 'min': local.weekday() * 1440 + local.hour * 60 + local.minute}), 'utf-8')})
-        for ieee, o in self.sched.items():
-            z = next((x for x in self.zig.values() if x.ieee == ieee), None)
-            if z is None:
+        for ieee, data in self.sched.items():
+            device = next((x for x in self.devices.values() if x.ieee == ieee), None)
+            if device is None:
                 continue
-            if not o.get('on'):
+            if not data.get('on'):
                 self.pending.pop(ieee, None)
                 continue
-            temp, key = schedule_now(o, local)
+            temp, key = schedule_now(data, local)
             if self.applied.get(ieee) != key:
                 self.applied[ieee] = key
                 Domoticz.Configuration({'crono': self.applied})
-                Domoticz.Log('Cronotermostato, "%s": imposto %s gradi' % (z.name or z.short, temp))
+                Domoticz.Log('Cronotermostato, "%s": imposto %s gradi' % (device.name or device.short, temp))
                 self.pending[ieee] = [temp, 0, 0]
-                z.st.pop('Setpoint', None)      # la conferma deve arrivare dal termostato
+                device.values.pop('Setpoint', None)      # la conferma deve arrivare dal termostato
             p = self.pending.get(ieee)
             if p is None:
                 continue
-            if z.st.get('Setpoint') is not None and abs(z.st['Setpoint'] - p[0]) < 0.3:
+            if device.values.get('Setpoint') is not None and abs(device.values['Setpoint'] - p[0]) < 0.3:
                 del self.pending[ieee]
             elif now >= p[2]:
                 if p[1] >= 6:
-                    Domoticz.Error('Cronotermostato, "%s" non ha confermato %s gradi.' % (z.name or z.short, p[0]))
+                    Domoticz.Error('Cronotermostato, "%s" non ha confermato %s gradi.' % (device.name or device.short, p[0]))
                     del self.pending[ieee]
                 else:
                     p[1], p[2] = p[1] + 1, now + 60
-                    self.write_setpoint(z, p[0])
+                    self.write_setpoint(device, p[0])
 
-    def write_setpoint(self, z, temp):
-        tuya = 'TuyaTempTarget' in z.st or z.model.upper() == 'TS0601'
+    def write_setpoint(self, device, temp):
+        """Imposta la temperatura del termostato."""
+        tuya = 'TuyaTempTarget' in device.values or device.model.upper() == 'TS0601'
         a = 'TuyaTempTarget' if tuya else 'OccupiedHeatingSetpoint'
-        self.publish('ZbSend', {'Device': z.short, 'Write': {a: float(temp)}})
+        self.publish('ZbSend', {'Device': device.short, 'Write': {a: float(temp)}})
         if not tuya:                # i dispositivi Tuya TS0601 non rispondono alle letture, comunicano da soli
-            self.after(3, 'ZbSend', {'Device': z.short, 'Read': {a: True}})
+            self.run_later(3, 'ZbSend', {'Device': device.short, 'Read': {a: True}})
 
-    def after(self, seconds, cmd, payload=''):
+    def run_later(self, seconds, cmd, payload=''):
+        """Invia un comando tra qualche secondo."""
         item = (cmd, payload)
         self.later = [x for x in self.later if x[1:] != item or x[0] > time.time() + seconds + 5]
         self.later.append((time.time() + seconds,) + item)
 
     # ---- messaggi MQTT ----
     def onMessage(self, Connection, Data):
+        """Messaggi MQTT: li smista tra stato del bridge, programmi e dati dei dispositivi."""
         self.last_rx = time.time()
         verb = Data.get('Verb')
         if verb == 'CONNACK':
@@ -339,42 +360,43 @@ class Plugin:
                 self.set_schedule(topic.rsplit('/', 1)[1], text)
             return
         try:
-            o = json.loads(text)
+            data = json.loads(text)
         except ValueError:
             return
-        if not isinstance(o, dict):
+        if not isinstance(data, dict):
             return
         if topic == self.ui_topic:
-            self.types = o.get('types') if isinstance(o.get('types'), dict) else {}
-            for z in list(self.zig.values()):
-                self.sync(z, {}, False)
+            self.types = data.get('types') if isinstance(data.get('types'), dict) else {}
+            for device in list(self.devices.values()):
+                self.sync_units(device, {}, False)
             return
         if topic.startswith(self.base['stat']):
             for k in ('ZbSend', 'ZbInfo'):
-                if isinstance(o.get(k), str) and o[k] != 'Done':
-                    Domoticz.Error('Tasmota, %s: %s' % (k, o[k]))
+                if isinstance(data.get(k), str) and data[k] != 'Done':
+                    Domoticz.Error('Tasmota, %s: %s' % (k, data[k]))
             return
         info = topic.endswith('/ZbInfo')
         found = False
-        for k, v in o.items():
+        for k, v in data.items():
             if k in ('ZbReceived', 'ZbInfo') and isinstance(v, dict):
                 found = True
-                self.entries(v, k == 'ZbInfo')
+                self.update_many(v, k == 'ZbInfo')
             elif k == 'ZbState' and isinstance(v, dict):
                 found = True
                 s = short_id(v.get('ShortAddr') or v.get('Device'))
                 if s and s != '0x0000' and v.get('Status') in (30, 33):
-                    self.after(8, 'ZbInfo', s)      # nuovo dispositivo: aspetta la fine dell'abbinamento
-        if not found and not any(k.startswith('Zb') for k in o):    # SetOption100, 118 e 119
-            self.entries(o, info)
+                    self.run_later(8, 'ZbInfo', s)      # nuovo dispositivo: aspetta la fine dell'abbinamento
+        if not found and not any(k.startswith('Zb') for k in data):    # SetOption100, 118 e 119
+            self.update_many(data, info)
 
     def set_schedule(self, ieee, text):
+        """Programma ricevuto dalla pagina web; testo vuoto = cancellato."""
         try:
-            o = json.loads(text) if text.strip() else None
+            data = json.loads(text) if text.strip() else None
         except ValueError:
-            o = None
-        if valid_schedule(o):
-            self.sched[ieee] = o
+            data = None
+        if valid_schedule(data):
+            self.sched[ieee] = data
             return
         if text.strip():
             Domoticz.Error('Cronotermostato: programma non valido per %s, ignorato.' % ieee)
@@ -383,17 +405,19 @@ class Plugin:
         if self.applied.pop(ieee, None):
             Domoticz.Configuration({'crono': self.applied})
 
-    def entries(self, v, info):
+    def update_many(self, v, info):
+        """Aggiorna ogni dispositivo contenuto nel messaggio. info = True se arriva da ZbInfo."""
         if short_id(v.get('Device')):
-            self.update(short_id(v['Device']), v, info)
+            self.update_device(short_id(v['Device']), v, info)
             return
         for k, x in v.items():
             if isinstance(x, dict):
                 s = short_id(x.get('Device') or k)
                 if s:
-                    self.update(s, x, info)
+                    self.update_device(s, x, info)
 
     def bridge_state(self, text):
+        """Il bridge è andato online o offline."""
         if text == 'Online':
             self.last_info = time.time()
             self.publish('ZbInfo')
@@ -402,128 +426,130 @@ class Plugin:
             for d in Devices:
                 Devices[d].TimedOut = 1
 
-    def update(self, short, o, info):
+    def update_device(self, short, data, info):
+        """Aggiorna la descrizione del dispositivo, poi le sue unità in Domoticz."""
         if short == '0x0000':
             return
-        z = self.zig.get(short)
-        if z is None:
-            z = self.zig[short] = Zig(short)
-        if o.get('IEEEAddr') and int(o['IEEEAddr'], 16):
-            z.ieee = o['IEEEAddr']
-            for k in [k for k, x in self.zig.items() if x is not z and x.ieee == z.ieee]:
-                del self.zig[k]         # stesso dispositivo riabbinato con un nuovo indirizzo breve
-        if info or not z.name:
-            z.name = o.get('Name') or z.name
-        z.model = o.get('ModelId') or z.model
-        if isinstance(o.get('Endpoints'), list):
-            z.eps = [int(str(e), 0) for e in o['Endpoints']]
-        if isinstance(o.get('Config'), list):
-            z.cfg = o['Config']
-        if o.get('BatteryPercentage') is not None:
-            z.batt = clamp(int(o['BatteryPercentage']), 0, 100)
-        if o.get('LinkQuality') is not None:
-            z.lqi = int(o['LinkQuality'])
-        z.reach = o['Reachable'] if 'Reachable' in o else True if not info else z.reach
-        contact = bool(RE_CONTACT.search(z.model))
-        if any(REMOTE_CMD.match(k) for k in o) and not contact:         # comando inviato da un telecomando, non e' uno stato
-            z.remote = True
-            if self.known(z):
-                self.sync(z, {}, False)
-                self.remote(z, o)
+        device = self.devices.get(short)
+        if device is None:
+            device = self.devices[short] = ZigbeeDevice(short)
+        if data.get('IEEEAddr') and int(data['IEEEAddr'], 16):
+            device.ieee = data['IEEEAddr']
+            for k in [k for k, x in self.devices.items() if x is not device and x.ieee == device.ieee]:
+                del self.devices[k]         # stesso dispositivo riabbinato con un nuovo indirizzo breve
+        if info or not device.name:
+            device.name = data.get('Name') or device.name
+        device.model = data.get('ModelId') or device.model
+        if isinstance(data.get('Endpoints'), list):
+            device.endpoints = [int(str(e), 0) for e in data['Endpoints']]
+        if isinstance(data.get('Config'), list):
+            device.config = data['Config']
+        if data.get('BatteryPercentage') is not None:
+            device.battery = clamp(int(data['BatteryPercentage']), 0, 100)
+        if data.get('LinkQuality') is not None:
+            device.signal = int(data['LinkQuality'])
+        device.reachable = data['Reachable'] if 'Reachable' in data else True if not info else device.reachable
+        contact = bool(CONTACT_MODELS.search(device.model))
+        if any(REMOTE_COMMAND.match(k) for k in data) and not contact:         # comando inviato da un telecomando, non e' uno stato
+            device.remote = True
+            if self.is_known(device):
+                self.sync_units(device, {}, False)
+                self.handle_remote(device, data)
             return
         ch = {}
-        for k, v in o.items():
+        for k, v in data.items():
             m = re.match(r'^Power(\d+)$', k)
             if m:
-                z.ep[int(m.group(1))] = v
+                device.endpoint_values[int(m.group(1))] = v
                 ch['Power'] = v
-                z.st.setdefault('Power', v)
+                device.values.setdefault('Power', v)
             elif k == 'Power':
-                if o.get('Endpoint') and not info:
-                    z.ep[int(o['Endpoint'])] = v
-                z.st['Power'] = ch['Power'] = v
+                if data.get('Endpoint') and not info:
+                    device.endpoint_values[int(data['Endpoint'])] = v
+                device.values['Power'] = ch['Power'] = v
             elif not isinstance(v, (dict, list)):
-                z.st[k] = ch[k] = v
+                device.values[k] = ch[k] = v
         # nomi unici per i valori dei termostati
         for new, names in (('Setpoint', SETPOINT), ('Valve', VALVE)):
-            v = next((o[k] for k in names if isinstance(o.get(k), (int, float))), None)
+            v = next((data[k] for k in names if isinstance(data.get(k), (int, float))), None)
             if v is not None:
-                z.st[new] = ch[new] = v
-        run = next((o[k] for k in ('0201/0029', 'ThermostatRunningState') if k in o), None)
+                device.values[new] = ch[new] = v
+        run = next((data[k] for k in ('0201/0029', 'ThermostatRunningState') if k in data), None)
         if isinstance(run, (int, str)) and str(run) != '':
-            z.st['Heating'] = ch['Heating'] = int(str(run), 0) & 1
-        elif o.get('ThermostatRunningMode') is not None:
-            z.st['Heating'] = ch['Heating'] = int(o['ThermostatRunningMode'] == 4)
+            device.values['Heating'] = ch['Heating'] = int(str(run), 0) & 1
+        elif data.get('ThermostatRunningMode') is not None:
+            device.values['Heating'] = ch['Heating'] = int(data['ThermostatRunningMode'] == 4)
         for k in ('TRVWindowOpen', 'TuyaWindowDetection'):
-            if k in o:
-                z.st['WindowOpen'] = ch['WindowOpen'] = int(bool(o[k]))
-        if 'EurotronicHostFlags' in o and 'TRVWindowOpen' not in o:     # Tasmota segnala solo i flag attivi
-            z.st['WindowOpen'] = ch['WindowOpen'] = 0
-        if contact and 'Power' in ch and 'Contact' not in o:
-            z.st['Contact'] = ch['Contact'] = int(bool(ch.pop('Power')))
-            z.st.pop('Power', None)
-        if 'RGB' not in o and ('X' in o or 'Hue' in o):
-            z.st.pop('RGB', None)
-        zone = o.get('ZoneStatus', o.get('ZoneStatusChange'))
+            if k in data:
+                device.values['WindowOpen'] = ch['WindowOpen'] = int(bool(data[k]))
+        if 'EurotronicHostFlags' in data and 'TRVWindowOpen' not in data:     # Tasmota segnala solo i flag attivi
+            device.values['WindowOpen'] = ch['WindowOpen'] = 0
+        if contact and 'Power' in ch and 'Contact' not in data:
+            device.values['Contact'] = ch['Contact'] = int(bool(ch.pop('Power')))
+            device.values.pop('Power', None)
+        if 'RGB' not in data and ('X' in data or 'Hue' in data):
+            device.values.pop('RGB', None)
+        zone = data.get('ZoneStatus', data.get('ZoneStatusChange'))
         if isinstance(zone, int):
-            n = next((int(m.group(1), 16) for m in (re.match(r'^A[0-9A-F]{2}\.([0-9A-F])$', c, re.I) for c in z.cfg) if m), None)
-            a = ZONE_CFG.get(n if n else ZONE_TYPE.get(z.st.get('ZoneType')))
-            if not a and not any(k in z.st for k in BINARY):
+            n = next((int(m.group(1), 16) for m in (re.match(r'^A[0-9A-F]{2}\.([0-9A-F])$', c, re.I) for c in device.config) if m), None)
+            a = ZONE_ATTRIBUTE.get(n if n else ZONE_TYPE.get(device.values.get('ZoneType')))
+            if not a and not any(k in device.values for k in BINARY):
                 # tipo di sensore non ancora letto: lo chiede, e nel frattempo si affida al modello
                 if contact:
                     a = 'Contact'
                 elif not info:
-                    z.zone_seen += 1
-                    if z.zone_seen <= 3:
-                        self.publish('ZbSend', {'Device': z.short, 'Read': {'ZoneType': True}})
-            if a and a not in o:
-                z.st[a] = ch[a] = zone & 1
-        if self.known(z):
-            self.sync(z, ch, not info)
+                    device.zone_seen += 1
+                    if device.zone_seen <= 3:
+                        self.publish('ZbSend', {'Device': device.short, 'Read': {'ZoneType': True}})
+            if a and a not in data:
+                device.values[a] = ch[a] = zone & 1
+        if self.is_known(device):
+            self.sync_units(device, ch, not info)
 
-    def probe(self, z, kind):
+    def read_missing_values(self, device, kind):
         """ZbInfo non riporta modo, stato e posizione: vanno chiesti al dispositivo, che se e' a batteria risponde solo da sveglio."""
-        if kind == 'thermostat' and z.model.upper() != 'TS0601':
-            missing = 'SystemMode' not in z.st or 'Setpoint' not in z.st
-            req = {'Device': z.short, 'Cluster': 0x0201, 'Read': [0x0000, 0x0012, 0x001C, 0x0029]}
+        if kind == 'thermostat' and device.model.upper() != 'TS0601':
+            missing = 'SystemMode' not in device.values or 'Setpoint' not in device.values
+            req = {'Device': device.short, 'Cluster': 0x0201, 'Read': [0x0000, 0x0012, 0x001C, 0x0029]}
         elif kind == 'shutter':
-            missing, req = 'CurrentPositionLiftPercentage' not in z.st, {'Device': z.short, 'Read': {'CurrentPositionLiftPercentage': True}}
+            missing, req = 'CurrentPositionLiftPercentage' not in device.values, {'Device': device.short, 'Read': {'CurrentPositionLiftPercentage': True}}
         else:
             return
         now = time.time()
-        if missing and z.probes < 5 and now - z.probe_time > 60:
-            z.probes, z.probe_time = z.probes + 1, now
+        if missing and device.probes < 5 and now - device.probe_time > 60:
+            device.probes, device.probe_time = device.probes + 1, now
             self.publish('ZbSend', req)
 
-    def known(self, z):
+    def is_known(self, device):
         """Senza indirizzo IEEE non si crea nulla: quello breve cambia a ogni abbinamento."""
-        if z.ieee:
+        if device.ieee:
             return True
-        if time.time() - self.asked.get(z.short, 0) > 60:
-            self.asked[z.short] = time.time()
-            self.publish('ZbInfo', z.short)
+        if time.time() - self.asked.get(device.short, 0) > 60:
+            self.asked[device.short] = time.time()
+            self.publish('ZbInfo', device.short)
         return False
 
     # ---- Domoticz ----
-    def unit(self, z, unit, suffix, **kw):
-        if z.ieee in Devices and unit in Devices[z.ieee].Units:
-            return Devices[z.ieee].Units[unit]
-        name = (z.name or z.model or z.short) + (' - ' + suffix if suffix else '')
-        Domoticz.Unit(Name=name, DeviceID=z.ieee, Unit=unit, Used=1, **kw).Create()
-        if z.ieee in Devices and unit in Devices[z.ieee].Units:
+    def get_or_create_unit(self, device, unit, suffix, **kw):
+        """Unità di Domoticz; la crea se manca. None se Domoticz non accetta nuovi dispositivi."""
+        if device.ieee in Devices and unit in Devices[device.ieee].Units:
+            return Devices[device.ieee].Units[unit]
+        name = (device.name or device.model or device.short) + (' - ' + suffix if suffix else '')
+        Domoticz.Unit(Name=name, DeviceID=device.ieee, Unit=unit, Used=1, **kw).Create()
+        if device.ieee in Devices and unit in Devices[device.ieee].Units:
             Domoticz.Log('Creato "%s"' % name)
-            return Devices[z.ieee].Units[unit]
+            return Devices[device.ieee].Units[unit]
         if not self.asked.get('hw'):
             self.asked['hw'] = 1
             Domoticz.Error('Dispositivi non creati: in Impostazioni attiva "Accetta nuovi dispositivi hardware", poi riavvia questo hardware.')
         return None
 
-    def put(self, z, u, n, s, force=False, color=None):
+    def set_unit_value(self, device, u, n, s, force=False, color=None):
         """Scrive il valore solo se cambia, o se force (sensore che ha appena trasmesso)."""
         if u is None:
             return
-        batt = z.batt if z.batt is not None else 255
-        sig = clamp(round(z.lqi * 11 / 254), 0, 11) if z.lqi is not None else 12
+        batt = device.battery if device.battery is not None else 255
+        sig = clamp(round(device.signal * 11 / 254), 0, 11) if device.signal is not None else 12
         same = u.nValue == n and u.sValue == s and (color is None or self.same_color(u.Color, color))
         if same and not force and u.BatteryLevel == batt:
             return
@@ -534,93 +560,95 @@ class Plugin:
 
     @staticmethod
     def same_color(a, b):
+        """Confronta due colori di Domoticz, ignorando le differenze di formato."""
         try:
             a = json.loads(a) if a else {}
         except ValueError:
             return False
         return all(a.get(k) == v for k, v in b.items())
 
-    def sync(self, z, ch, live):
+    def sync_units(self, device, ch, live):
         """Crea le unita' mancanti e aggiorna quelle toccate da ch."""
-        if not z.ieee:
+        if not device.ieee:
             return
-        s, kind = z.st, z.kind(self.types.get(z.ieee))
-        self.probe(z, kind)
+        s, kind = device.values, device.kind(self.types.get(device.ieee))
+        self.read_missing_values(device, kind)
         if kind in ('plug', 'switch', 'light'):
-            outs = z.outputs()
-            chan = (z.light_channels() if kind == 'light' else 0)
+            outs = device.outputs()
+            chan = (device.light_channels() if kind == 'light' else 0)
             if chan is None:
                 has_color, has_ct = bool({'RGB', 'X', 'Hue'} & s.keys()), 'CT' in s
                 chan = 5 if has_color and has_ct else 3 if has_color else 2 if has_ct else 1 if 'Dimmer' in s else 0
             for i, ep in enumerate(outs):
-                p = z.ep.get(ep) if ep else s.get('Power')      # ZbInfo non dice a quale uscita si riferisce Power
+                p = device.endpoint_values.get(ep) if ep else s.get('Power')      # ZbInfo non dice a quale uscita si riferisce Power
                 t = dict(Type=244, Subtype=73, Switchtype=7 if chan == 1 else 0) if chan < 2 else \
                     dict(Type=241, Subtype={2: 8, 3: 2, 4: 2, 5: 4}[chan], Switchtype=7)
                 if kind == 'plug' and chan == 0:
                     t['Image'] = 1
-                u = self.unit(z, U_MAIN + i, 'Uscita %d' % (i + 1) if len(outs) > 1 else '', **t)
-                if p is None and z.reach is not False and (z.short, ep) not in self.asked:
-                    self.asked[(z.short, ep)] = 1       # stato mai letto: lo chiede una volta
-                    self.after(1, 'ZbSend', dict({'Device': z.short, 'Read': {'Power': True}}, **({'Endpoint': ep} if ep else {})))
+                u = self.get_or_create_unit(device, UNIT_MAIN + i, 'Uscita %d' % (i + 1) if len(outs) > 1 else '', **t)
+                if p is None and device.reachable is not False and (device.short, ep) not in self.asked:
+                    self.asked[(device.short, ep)] = 1       # stato mai letto: lo chiede una volta
+                    self.run_later(1, 'ZbSend', dict({'Device': device.short, 'Read': {'Power': True}}, **({'Endpoint': ep} if ep else {})))
                 if p is None or not (ch.keys() & {'Power', 'Dimmer', 'CT', 'RGB', 'X', 'Y', 'Hue', 'Sat', 'ColorMode'}):
                     continue
                 on = p is True or p == 1
                 if chan == 0:
-                    self.put(z, u, int(on), 'On' if on else 'Off')
+                    self.set_unit_value(device, u, int(on), 'On' if on else 'Off')
                     continue
                 lvl = clamp(round(s.get('Dimmer', 254) / 254 * 100), 1, 100)
-                self.put(z, u, int(on), str(lvl), color=self.color(s, chan) if chan > 1 else None)
+                self.set_unit_value(device, u, int(on), str(lvl), color=self.color_value(s, chan) if chan > 1 else None)
         if kind == 'shutter':
-            u = self.unit(z, U_SHUTTER, '', Type=244, Subtype=73, Switchtype=21)
+            u = self.get_or_create_unit(device, UNIT_SHUTTER, '', Type=244, Subtype=73, Switchtype=21)
             v = ch.get('CurrentPositionLiftPercentage')
             if v is not None:
                 lvl = clamp(int(v), 0, 100) if Parameters['Mode3'] == '1' else 100 - clamp(int(v), 0, 100)
-                self.put(z, u, 0 if lvl == 0 else 1 if lvl == 100 else 2, str(lvl))
+                self.set_unit_value(device, u, 0 if lvl == 0 else 1 if lvl == 100 else 2, str(lvl))
         if kind == 'thermostat':
-            u = self.unit(z, U_SETPOINT, 'Impostata', Type=242, Subtype=1)
+            u = self.get_or_create_unit(device, UNIT_SETPOINT, 'Impostata', Type=242, Subtype=1)
             if ch.get('Setpoint') is not None:
-                self.put(z, u, 0, str(ch['Setpoint']))
+                self.set_unit_value(device, u, 0, str(ch['Setpoint']))
             for a, (n, suffix, levels) in MODES.items():
                 if not isinstance(ch.get(a), int):
                     continue
-                u = self.unit(z, n, suffix, Type=244, Subtype=62, Switchtype=18,
+                u = self.get_or_create_unit(device, n, suffix, Type=244, Subtype=62, Switchtype=18,
                               Options={'LevelActions': '|' * len(levels), 'LevelNames': '|'.join(['-'] + [x[2] for x in levels]),
                                        'LevelOffHidden': 'true', 'SelectorStyle': '0'})
                 lv = next((x[0] for x in levels if x[1] == ch[a]), 0)
-                self.put(z, u, 2 if lv else 0, str(lv))
+                self.set_unit_value(device, u, 2 if lv else 0, str(lv))
         if kind == 'remote':
-            self.unit(z, U_REMOTE, 'Tasti', Type=244, Subtype=62, Switchtype=18,
+            self.get_or_create_unit(device, UNIT_REMOTE, 'Tasti', Type=244, Subtype=62, Switchtype=18,
                       Options={'LevelActions': '|' * 8, 'LevelNames': REMOTE_NAMES, 'LevelOffHidden': 'true', 'SelectorStyle': '1'})
         for a, (n, suffix, ty, sub, opt) in SENSORS.items():
             v = ch.get(a)
             if not isinstance(v, (int, float)) or isinstance(v, bool):
                 continue
-            u = self.unit(z, n, suffix, Type=ty, Subtype=sub, Options=opt)
+            u = self.get_or_create_unit(device, n, suffix, Type=ty, Subtype=sub, Options=opt)
             if a == 'Humidity':
-                self.put(z, u, round(v), str(2 if v < 30 else 0 if v < 40 else 1 if v <= 70 else 3), live)
+                self.set_unit_value(device, u, round(v), str(2 if v < 30 else 0 if v < 40 else 1 if v <= 70 else 3), live)
             elif a == 'CO2':
-                self.put(z, u, round(v), '', live)
+                self.set_unit_value(device, u, round(v), '', live)
             elif a == 'Pressure':
-                self.put(z, u, 0, '%s;0' % v, live)
+                self.set_unit_value(device, u, 0, '%s;0' % v, live)
             elif a == 'ActivePower':
                 if u is not None:       # l'energia la calcola Domoticz dalla potenza (EnergyMeterMode 1)
                     old = (u.sValue or '0;0').split(';')
                     if live or old[0] != str(v):
-                        self.put(z, u, 0, '%s;%s' % (v, old[1] if len(old) > 1 else 0), True)
+                        self.set_unit_value(device, u, 0, '%s;%s' % (v, old[1] if len(old) > 1 else 0), True)
             else:
-                self.put(z, u, 0, str(v), live)
+                self.set_unit_value(device, u, 0, str(v), live)
         for a, (n, suffix, sw, img) in BINARY.items():
             v = ch.get(a)
             if isinstance(v, (int, bool)):
-                u = self.unit(z, n, suffix, Type=244, Subtype=73, Switchtype=sw, Image=img)
-                self.put(z, u, int(bool(v)), 'On' if v else 'Off')
-        if z.ieee in Devices and z.reach is not None:
-            t = 0 if z.reach else 1
-            if Devices[z.ieee].TimedOut != t:
-                Devices[z.ieee].TimedOut = t
+                u = self.get_or_create_unit(device, n, suffix, Type=244, Subtype=73, Switchtype=sw, Image=img)
+                self.set_unit_value(device, u, int(bool(v)), 'On' if v else 'Off')
+        if device.ieee in Devices and device.reachable is not None:
+            t = 0 if device.reachable else 1
+            if Devices[device.ieee].TimedOut != t:
+                Devices[device.ieee].TimedOut = t
 
     @staticmethod
-    def color(s, chan):
+    def color_value(s, chan):
+        """Colore attuale nel formato di Domoticz."""
         if chan == 2 or (chan == 5 and s.get('ColorMode') == 2):
             t = clamp(round((s.get('CT', 350) - MIRED_MIN) * 255 / (MIRED_MAX - MIRED_MIN)), 0, 255)
             return {'m': 2, 't': t}
@@ -632,35 +660,37 @@ class Plugin:
             return None
         return {'m': 3, 'r': r, 'g': g, 'b': b}
 
-    def remote(self, z, o):
+    def handle_remote(self, device, data):
+        """Tasto premuto su un telecomando."""
         lv = 0
-        if 'Power' in o:
-            lv = {0: 20, 1: 10, 2: 30}.get(int(o['Power']), 0)
-        elif 'DimmerStop' in o or 'ShutterStop' in o:
+        if 'Power' in data:
+            lv = {0: 20, 1: 10, 2: 30}.get(int(data['Power']), 0)
+        elif 'DimmerStop' in data or 'ShutterStop' in data:
             lv = 60
-        elif {'DimmerUp', 'DimmerStepUp', 'ShutterOpen'} & o.keys() or 0 in (o.get('DimmerMove'), o.get('DimmerStep')):
+        elif {'DimmerUp', 'DimmerStepUp', 'ShutterOpen'} & data.keys() or 0 in (data.get('DimmerMove'), data.get('DimmerStep')):
             lv = 40
-        elif {'DimmerDown', 'DimmerStepDown', 'ShutterClose'} & o.keys() or 1 in (o.get('DimmerMove'), o.get('DimmerStep')):
+        elif {'DimmerDown', 'DimmerStepDown', 'ShutterClose'} & data.keys() or 1 in (data.get('DimmerMove'), data.get('DimmerStep')):
             lv = 50
-        elif 'ArrowClick' in o:
-            lv = 70 if o['ArrowClick'] == 1 else 80
-        if lv and z.ieee in Devices and U_REMOTE in Devices[z.ieee].Units:
-            u = Devices[z.ieee].Units[U_REMOTE]
+        elif 'ArrowClick' in data:
+            lv = 70 if data['ArrowClick'] == 1 else 80
+        if lv and device.ieee in Devices and UNIT_REMOTE in Devices[device.ieee].Units:
+            u = Devices[device.ieee].Units[UNIT_REMOTE]
             u.nValue, u.sValue = 2, str(lv)
-            if z.batt is not None:
-                u.BatteryLevel = z.batt
+            if device.battery is not None:
+                u.BatteryLevel = device.battery
             u.Update(Log=True)          # ogni pressione fa scattare gli eventi, anche se uguale alla precedente
 
     # ---- comandi da Domoticz ----
     def onCommand(self, DeviceID, Unit, Command, Level, Color=''):
-        z = next((x for x in self.zig.values() if x.ieee == DeviceID), None)
-        if z is None:
+        """Comando dato dall'utente in Domoticz."""
+        device = next((x for x in self.devices.values() if x.ieee == DeviceID), None)
+        if device is None:
             Domoticz.Error('Comando non inviato: il bridge Tasmota non ha questo dispositivo (%s).' % DeviceID)
             return
         c = Command.strip().lower()
 
         def send(what, body, ep=0):
-            p = {'Device': z.short}
+            p = {'Device': device.short}
             if ep:
                 p['Endpoint'] = ep
             p[what] = body
@@ -670,11 +700,11 @@ class Plugin:
             self.publish('ZbSend', send('Send', body, ep))
 
         def check(sec, attrs, ep=0):     # rilettura, per i dispositivi che non comunicano da soli il nuovo stato
-            self.after(sec, 'ZbSend', send('Read', {a: True for a in attrs}, ep))
+            self.run_later(sec, 'ZbSend', send('Read', {a: True for a in attrs}, ep))
 
-        if U_MAIN <= Unit < U_MAIN + 8:
-            outs = z.outputs()
-            ep = outs[Unit - U_MAIN] if Unit - U_MAIN < len(outs) else 0
+        if UNIT_MAIN <= Unit < UNIT_MAIN + 8:
+            outs = device.outputs()
+            ep = outs[Unit - UNIT_MAIN] if Unit - UNIT_MAIN < len(outs) else 0
             if c in ('on', 'off', 'toggle'):
                 go({'Power': {'off': 0, 'on': 1, 'toggle': 2}[c]}, ep)
             elif c == 'set level':
@@ -692,7 +722,7 @@ class Plugin:
             else:
                 return
             check(2, ['Power'], ep)
-        elif Unit == U_SHUTTER:
+        elif Unit == UNIT_SHUTTER:
             if c in ('open', 'on'):
                 go({'ShutterOpen': True})
             elif c in ('close', 'off'):
@@ -706,16 +736,16 @@ class Plugin:
                 return
             for t in (2, 15, 35):
                 check(t, ['CurrentPositionLiftPercentage'])
-        elif Unit == U_SETPOINT and c == 'set level':
-            self.pending.pop(z.ieee, None)      # la scelta a mano vale fino alla fascia successiva
-            self.write_setpoint(z, Level)
-        elif Unit in (U_MODE, U_PRESET, U_FORCE) and c == 'set level':
+        elif Unit == UNIT_SETPOINT and c == 'set level':
+            self.pending.pop(device.ieee, None)      # la scelta a mano vale fino alla fascia successiva
+            self.write_setpoint(device, Level)
+        elif Unit in (UNIT_MODE, UNIT_PRESET, UNIT_FORCE) and c == 'set level':
             for a, (n, _, levels) in MODES.items():
                 v = next((x[1] for x in levels if x[0] == int(Level)), None)
                 if n == Unit and v is not None:
                     self.publish('ZbSend', send('Write', {a: v}))
                     if a == 'SystemMode':
-                        self.after(3, 'ZbSend', {'Device': z.short, 'Cluster': 0x0201, 'Read': [0x001C, 0x0029]})
+                        self.run_later(3, 'ZbSend', {'Device': device.short, 'Cluster': 0x0201, 'Read': [0x001C, 0x0029]})
 
 
 _plugin = Plugin()

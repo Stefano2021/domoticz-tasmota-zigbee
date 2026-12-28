@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 tools/node_modules/
 tools/package-lock.json
+tools/test/immagini/
+tools/.controllo/
