@@ -21,6 +21,7 @@ Non usa framework: è JavaScript semplice, diviso in file per argomento. `tools/
 | `06-mqtt.js`, `07-messaggi.js` | Collegamento, coda dei comandi, messaggi in arrivo |
 | `08-azioni.js` | Letture e comandi verso i dispositivi |
 | `09-cronotermostato.js`, `10-mappa.js`, `11-reporting.js`, `11-scene.js` | Una funzione per file |
+| `11-comandi-elenco.js`, `11-comandi.js` | Tutti i comandi Zigbee di Tasmota (per aggiungerne uno basta una voce nell'elenco) e la pagina che li invia |
 | `12-` … `16-z2m-*.js`, `13-zcl.js` | Dati e procedure di Zigbee2MQTT, codifica dei messaggi Zigbee |
 | `17-componenti.js`, `18-viste.js` | HTML delle schermate |
 | `19-eventi.js` | Risposte a clic, campi e moduli |
@@ -57,6 +58,7 @@ Nell'HTML il collegamento con il codice è in questi attributi:
 | `meta` | Gruppi, tipi scelti a mano, appartenenze. Salvati sul broker |
 | `schedules`, `drafts` | Programmi del cronotermostato salvati e in modifica |
 | `scenes` | Scene, con chiave `<gruppo>-<ID>`. Salvate sul broker; la struttura è descritta in `11-scene.js` |
+| `command`, `commandSearch` | Pagina Comandi: comando scelto, valori, ultimo invio, ricerca |
 | `sceneDraft`, `sceneJob` | Scena in modifica; salvataggio o lettura in corso |
 | `featureBusy` | Dispositivo di cui si aspetta la risposta: i suoi messaggi finiscono in `replies` |
 | `bridgeSettings` | Timer e Regole letti dal bridge |

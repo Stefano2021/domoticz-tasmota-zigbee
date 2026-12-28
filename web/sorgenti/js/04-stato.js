@@ -32,6 +32,8 @@ const app = {
   reporting: {},
   schedules: {},
   scenes: {},
+  command: { id: 'ZbStatus', values: { level: '1', device: '' }, sentAt: null, sentTo: '' },
+  commandSearch: '',
   sceneDraft: null,
   sceneJob: null,
   featureBusy: '',

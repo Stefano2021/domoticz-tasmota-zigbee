@@ -994,6 +994,22 @@ function createSim(emit, opt = {}) {
         return 1;
       }
     };
+    // il simulatore si usa anche da solo nelle prove, quindi non legge OPTION_COMMANDS
+    const synonyms = {
+      zbnamekey: 83,
+      zbdevicetopic: 89,
+      zbnoprefix: 100,
+      zbendpointsuffix: 101,
+      zbnoautobind: 110,
+      zbnametopic: 112,
+      zbnoautoquery: 116,
+      zbreceivedtopic: 118,
+      zbomitdevice: 119,
+      zbendpointtopic: 120,
+    };
+    if (synonyms[c]) {
+      return handle('SetOption' + synonyms[c], p);
+    }
     if (so_) {
       if (p !== '') {
         so[so_[1]] = /^(1|on)$/i.test(p) ? 1 : 0;
@@ -1254,6 +1270,19 @@ function createSim(emit, opt = {}) {
       case 'zblisten1':
       case 'zbrestore':
       case 'zboccupancy':
+        return done(cmd);
+      case 'zbmodelid':
+      case 'zbenroll':
+      case 'zbcie':
+      case 'zbemulation':
+        return need() || done(cmd);
+      case 'zbsave':
+      case 'zbdata':
+      case 'zbload':
+      case 'zbunload':
+      case 'zbloaddump':
+      case 'zbscan':
+      case 'zbreset':
         return done(cmd);
       case 'zbforget':
         if (need()) {

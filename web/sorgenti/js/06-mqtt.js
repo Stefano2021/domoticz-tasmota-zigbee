@@ -30,6 +30,7 @@ function resetState() {
   };
   app.schedules = {};
   app.scenes = {};
+  app.command = { id: 'ZbStatus', values: { level: '1', device: '' }, sentAt: null, sentTo: '' };
   app.sceneJob = null;
   app.drafts = {};
   app.domoticzPlugin = null;

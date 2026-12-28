@@ -1169,3 +1169,81 @@ details summary {
   border-radius: 3px;
   vertical-align: -2px;
 }
+
+/* pagina Comandi: elenco a sinistra, modulo a destra */
+.command-page {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.command-main,
+.command-menu {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.command-list {
+  max-height: calc(100vh - 230px);
+  overflow: auto;
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+}
+.command-list h3 {
+  position: sticky;
+  top: 0;
+  padding: 10px 14px 6px;
+  background: var(--sf);
+}
+.command-list > p {
+  padding: 14px;
+}
+.command-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.command-list button:hover {
+  background: var(--sf2);
+}
+.command-list button[aria-current] {
+  background: var(--sf2);
+  box-shadow: inset 3px 0 var(--acc);
+}
+.command-line {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sf2);
+  overflow-wrap: anywhere;
+}
+.command-line code {
+  user-select: all;
+}
+@media (max-width: 899px) {
+  .command-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .command-list {
+    max-height: 40vh;
+  }
+}
+
+/* finestre medie: spazio alle voci del menu */
+@media (max-width: 1420px) {
+  .tools .lbl {
+    display: none;
+  }
+}
+
+.f > .hint {
+  font-size: 13px;
+  color: var(--mut);
+}

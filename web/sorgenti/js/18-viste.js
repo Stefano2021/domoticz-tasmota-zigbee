@@ -141,6 +141,7 @@ const pages = {
   }`;
   },
   scene: scenesPage,
+  comandi: commandsPage,
   mappa() {
     app.mapView ??= innerWidth < 760 ? 'l' : '';
     let M = app.map;
@@ -413,6 +414,8 @@ const dialogs = {
     return `<form data-f="group" data-g="${g ?? ''}" style="display:grid;gap:16px"><h2>${g ? 'Rinomina gruppo' : 'Nuovo gruppo'}</h2><label class="f">Nome<input type="text" name="n" maxlength="40" value="${escapeHtml(g ? app.meta.groups[g].name : '')}" required autofocus></label>${g ? '' : `<label class="f">ID (1–65527)<input type="number" name="id_" min="1" max="65527" value="${n}" required></label>`}${dialogFooter(`<button class="btn p">${g ? 'Salva nome' : 'Crea gruppo'}</button>`)}</form>`;
   },
   scene: sceneDialog,
+  commandConfirm: (m) =>
+    `<h2>Inviare questo comando?</h2><p>${escapeHtml(m.text)}</p><code>${escapeHtml(m.line)}</code>${dialogFooter('<button class="btn d" data-a="commandConfirmed">Invia comando</button>')}`,
   sceneStore(m) {
     const scene = app.scenes[m.key];
     return `<h2>Sostituire i valori di “${escapeHtml(scene?.name)}”?</h2><p>La scena prenderà lo stato attuale di tutti i dispositivi del gruppo.</p>${dialogFooter(`<button class="btn p" data-a="sceneStore2" data-n="${m.key}">Sostituisci valori</button>`)}`;
@@ -495,6 +498,7 @@ function render() {
     gruppi: 'Gruppi',
     scene: 'Scene',
     mappa: 'Mappa',
+    comandi: 'Comandi',
     log: 'Log',
     impostazioni: 'Impostazioni',
   };

@@ -119,6 +119,16 @@ Una scena riporta le luci, le prese e le tapparelle di un gruppo ai valori salva
 - Il bianco è salvato come colore, perché le scene Zigbee non hanno la temperatura di colore.
 - I dispositivi con più uscite salvano solo la prima. I termostati sono esclusi.
 
+### Comandi
+
+La pagina **Comandi** elenca tutti i comandi Zigbee di Tasmota, ognuno con la sua spiegazione e un modulo da compilare. Prima dell'invio mostra la riga di comando, da copiare anche in una Regola o in Domoticz; dopo l'invio mostra le risposte.
+
+![Invio di un comando, con dati di esempio](img/comandi.png)
+
+- Ci sono i comandi del bridge (`ZbStatus`, `ZbName`, `ZbBind`…), quelli che `ZbSend` invia ai dispositivi (`Power`, `Color`, `ShutterLift`…), lettura e scrittura degli attributi, reporting, opzioni dei messaggi e messaggi grezzi.
+- I comandi che cancellano dati, riavviano il bridge o obbligano ad abbinare di nuovo i dispositivi chiedono conferma.
+- Alcuni comandi esistono solo per certi chip o firmware: la pagina lo indica e segnala se il bridge non li conosce.
+
 ### Lettura e scrittura come Zigbee2MQTT
 
 La scheda **Zigbee2MQTT** di un dispositivo elenca le funzioni che Zigbee2MQTT prevede per quel modello, con i pulsanti per leggerle e scriverle e il comando Tasmota corrispondente. Dopo una scrittura il valore viene riletto dal dispositivo.

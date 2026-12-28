@@ -270,6 +270,16 @@ const clickActions = {
     );
     toast(`Lettura richiesta a ${devices.length} dispositivi`);
   },
+  commandSelect(element) {
+    selectCommand(element.dataset.n);
+    if (innerWidth < 900) {
+      setTimeout(() => $('.command-main')?.scrollIntoView({ behavior: 'smooth' }), 50);
+    }
+  },
+  commandConfirmed() {
+    closeDialog();
+    sendSelectedCommand(true);
+  },
   sceneNew: () => openSceneEditor(null),
   sceneEdit: (element) => openSceneEditor(app.scenes[element.dataset.n]),
   sceneRead: () => readScenesFromDevices(),
@@ -524,6 +534,9 @@ function finishBackup() {
 
 /** Valore cambiato: data-ch="nome". */
 const changeActions = {
+  commandField(element) {
+    app.command.values[element.dataset.n] = element.value;
+  },
   sceneField(element) {
     const isNumber = ['group', 'transition'].includes(element.dataset.n);
     changeSceneDraft(element.dataset.n, isNumber ? +element.value : element.value);
@@ -787,6 +800,14 @@ const setSliderLabel = (e, t) => {
 
 /** Valore in movimento: data-in="nome". */
 const inputActions = {
+  commandField(element) {
+    app.command.values[element.dataset.n] = element.value;
+    draw();
+  },
+  commandSearch(element) {
+    app.commandSearch = element.value;
+    draw();
+  },
   q(e) {
     app.search = e.value;
     draw();
@@ -807,6 +828,7 @@ const inputActions = {
 
 /** Modulo inviato: data-f="nome". */
 const submitActions = {
+  command: () => sendSelectedCommand(false),
   scene(form) {
     app.sceneDraft.name = form.sceneName.value;
     submitSceneDraft();
