@@ -903,6 +903,8 @@ function createSim(emit, opt = {}) {
               r[k] = d.st[k];
             } else if (k === 'BatteryPercentage' && d.batt != null) {
               r[k] = d.batt;
+            } else if ((k === 'ModelId' || k === 'Manufacturer') && d[k]) {
+              r[k] = d[k];
             }
           }
         }

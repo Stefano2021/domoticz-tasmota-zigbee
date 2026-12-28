@@ -114,7 +114,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
-  page.on('pageerror', (error) => errors.push(error.stack));
+  page.on('pageerror', (error) => errors.push(error.message));
   const wait = (ms) => page.waitForTimeout(ms);
   const shot = (name) => page.screenshot({ path: path.join(IMAGES, `comandi-${name}.png`) });
   const choose = async (id) => {
@@ -189,7 +189,7 @@ async function main() {
   await send();
   check('manca il destinatario', /Compila il campo “Destinatario”/.test(await line()));
   await page.selectOption('[data-n=target]', '0xECD0');
-  await page.fill('[name=a]', '77');
+  await page.fill('[data-n=a]', '77');
   await wait(200);
   check('anteprima', (await line()) === 'ZbSend {"Device":"0xECD0","Send":{"Dimmer":77}}', await line());
   await send();
@@ -205,9 +205,55 @@ async function main() {
   check('il dispositivo resta scelto', (await line()) === 'ZbPing 0xECD0');
   await choose('send-Color');
   await page.selectOption('[data-n=target]', '0x2916');
-  await page.fill('[name=a]', '#00ff00');
+  await page.fill('[data-n=a]', '#00ff00');
   await wait(200);
   check('colore', /"Color":"\d+,\d+"/.test(await line()), await line());
+
+  // lettura di un attributo, dalla scelta del dispositivo alla risposta
+  await choose('attribute-Read');
+  await page.selectOption('[data-n=target]', '0xECD0');
+  await page.selectOption('[data-n=endpoint]', '1');
+  await page.locator('[data-n=attributes]').pressSequentially('ModelId');
+  await wait(200);
+  check(
+    'anteprima lettura',
+    (await line()) === 'ZbSend {"Device":"0xECD0","Endpoint":1,"Read":{"ModelId":true}}',
+    await line(),
+  );
+  await send();
+  await wait(1200);
+  check(
+    'valore letto',
+    /"ModelId":"TRADFRI/.test(await page.innerText('.command-main .log')),
+    await page.innerText('.command-main'),
+  );
+
+  // in ogni modulo si scrive in tutti i campi di testo e l'anteprima deve seguirli
+  const deaf = [];
+  for (const id of await page.evaluate(() => Object.keys(TASMOTA_COMMANDS))) {
+    await page.evaluate((x) => {
+      selectCommand(x);
+      draw();
+    }, id);
+    await wait(30);
+    for (const input of await page.locator('.command-main input[type=text]').all()) {
+      const before = await line();
+      const key = await input.getAttribute('data-n');
+      await input.fill('7');
+      await wait(30);
+      const { state, expected } = await page.evaluate((k) => {
+        const built = buildCommand(app.command);
+        return {
+          state: app.command.values[k],
+          expected: built.error || `${built.command} ${built.parameter}`.trim(),
+        };
+      }, key);
+      if (state !== '7' || (await line()).trim() !== expected) {
+        deaf.push(`${id}.${key}: ${before} -> ${await line()}`);
+      }
+    }
+  }
+  check('i campi aggiornano l’anteprima', !deaf.length, deaf.join('\n'));
 
   // comandi pericolosi: servono due clic
   await choose('ZbReset');

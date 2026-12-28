@@ -362,7 +362,8 @@ function targetSelect(item, value, attributes) {
 /** Un campo del modulo. */
 function commandField(item, values) {
   const value = String(values[item.key] ?? '');
-  const attributes = `data-live="1" data-n="${item.key}" name="${item.key}"`;
+  // niente name="...": un campo chiamato "attributes" nasconderebbe form.attributes e bloccherebbe updateHtml
+  const attributes = `data-live="1" data-n="${item.key}"`;
   const onChange = `${attributes} data-ch="commandField"`;
   let control;
   if (item.type === 'device' || item.type === 'target') {
