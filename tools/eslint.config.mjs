@@ -9,7 +9,7 @@ export default [
       sourceType: 'script',
       ecmaVersion: 2024,
       globals: Object.fromEntries(
-        'window document location localStorage indexedDB navigator console setTimeout clearTimeout setInterval fetch Response Blob URL DecompressionStream addEventListener removeEventListener atob mqtt module FileReader confirm clearInterval innerWidth requestAnimationFrame scrollTo getComputedStyle FormData'
+        'window document location localStorage indexedDB navigator console setTimeout clearTimeout setInterval fetch Response Blob URL DecompressionStream addEventListener removeEventListener atob mqtt module FileReader confirm clearInterval innerWidth NodeFilter requestAnimationFrame scrollTo getComputedStyle FormData'
           .split(' ')
           .map((n) => [n, 'readonly']),
       ),

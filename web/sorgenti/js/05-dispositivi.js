@@ -46,7 +46,7 @@ const BOOLEAN_TEXT = {
   WindowOpen: ['Chiusa', 'Aperta'],
   Contact: ['Chiuso', 'Aperto'],
   Occupancy: ['Nessuno', 'Rilevato'],
-  Movement: ['Ferma', 'Rilevata'],
+  Movement: ['Assente', 'Rilevata'],
   Water: ['Asciutto', 'Perdita!'],
   Fire: ['Nessuno', 'Fumo!'],
   CO: ['Assente', 'Rilevato!'],

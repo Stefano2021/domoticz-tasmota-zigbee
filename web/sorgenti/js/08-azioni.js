@@ -189,7 +189,7 @@ function toast(message, isError) {
   if (isError) {
     element.className = 'bad';
   }
-  element.textContent = message;
+  element.textContent = translate(message);
   const container = $('#toasts');
   container.append(element);
   if (container.children.length > 4) {

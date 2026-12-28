@@ -150,3 +150,14 @@ const joinSecondsLeft = () => Math.max(0, Math.ceil((app.join.until - Date.now()
  */
 const dialogFooter = (b) =>
   `<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-a="close">Annulla</button>${b}</div>`;
+
+/** Menu per scegliere la lingua, con i nomi o, se compatto, con le sigle. */
+const languageSelect = (isCompact) =>
+  `<select class="language" data-live="1" data-ch="language" aria-label="Lingua" title="Lingua">${Object.entries(
+    LANGUAGES,
+  )
+    .map(
+      ([code, [name]]) =>
+        `<option value="${code}" ${code === language ? 'selected' : ''}>${isCompact ? code.toUpperCase() : name}</option>`,
+    )
+    .join('')}</select>`;

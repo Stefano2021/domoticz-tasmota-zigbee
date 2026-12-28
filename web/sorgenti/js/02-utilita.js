@@ -59,7 +59,7 @@ const toShortAddress = (v) => {
 /** Numero scritto all'italiana, con al massimo d decimali. */
 const formatNumber = (v, d) =>
   typeof v === 'number'
-    ? v.toLocaleString('it-IT', {
+    ? v.toLocaleString(locale(), {
         maximumFractionDigits: d ?? 2,
       })
     : v;

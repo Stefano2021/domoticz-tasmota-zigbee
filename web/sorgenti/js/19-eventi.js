@@ -534,6 +534,7 @@ function finishBackup() {
 
 /** Valore cambiato: data-ch="nome". */
 const changeActions = {
+  language: (element) => setLanguage(element.value),
   commandField(element) {
     app.command.values[element.dataset.n] = element.value;
   },
@@ -794,7 +795,7 @@ const changeActions = {
 const setSliderLabel = (e, t) => {
   const v = e.parentNode.querySelector('.v');
   if (v) {
-    v.textContent = t;
+    v.textContent = translate(t);
   }
 };
 
@@ -982,7 +983,8 @@ const submitActions = {
       ),
     ).then(
       (ok) =>
-        ok && toast(`Programma copiato su ${devices.length} termostat${devices.length > 1 ? 'i' : 'o'}`),
+        ok &&
+        toast(`Programma copiato su ${devices.length > 1 ? `${devices.length} termostati` : '1 termostato'}`),
     );
   },
   bind(element) {

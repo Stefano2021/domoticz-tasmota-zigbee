@@ -16,6 +16,7 @@ const http = require('http');
     executablePath: process.env.CHROME || undefined,
   });
   const pg = await b.newPage({
+    locale: 'it-IT',
     viewport: {
       width: 1280,
       height: 900,

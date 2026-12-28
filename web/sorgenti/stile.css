@@ -1247,3 +1247,13 @@ details summary {
   font-size: 13px;
   color: var(--mut);
 }
+
+/* scelta della lingua; con lo schermo stretto resta quella nelle Impostazioni */
+.language {
+  width: auto;
+}
+@media (max-width: 899px) {
+  .tools .btn.p ~ .language {
+    display: none;
+  }
+}

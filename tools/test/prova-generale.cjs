@@ -79,6 +79,7 @@ const { chromium } = require('playwright');
     executablePath: process.env.CHROME || undefined,
   });
   const pg = await b.newPage({
+    locale: 'it-IT',
     viewport: {
       width: 1280,
       height: 850,

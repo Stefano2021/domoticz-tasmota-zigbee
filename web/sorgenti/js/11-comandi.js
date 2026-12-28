@@ -423,7 +423,7 @@ function commandPanel() {
               : `<div class="log">${replies
                   .map(
                     (line) =>
-                      `<div data-k="r${line.n}"><span class="mut">${line.at.toLocaleTimeString('it-IT')}</span><span class="${line.dir === '→' ? 'warn' : 'ok'}">${line.dir}</span><span>${escapeHtml(line.dir === '→' ? line.t.split('/').pop() + ' ' + line.p : line.p)}${line.p === '{"Command":"Unknown"}' ? '<br><span class="bad">Questo firmware non conosce il comando.</span>' : ''}</span></div>`,
+                      `<div data-k="r${line.n}"><span class="mut">${line.at.toLocaleTimeString(locale())}</span><span class="${line.dir === '→' ? 'warn' : 'ok'}">${line.dir}</span><span>${escapeHtml(line.dir === '→' ? line.t.split('/').pop() + ' ' + line.p : line.p)}${line.p === '{"Command":"Unknown"}' ? '<br><span class="bad">Questo firmware non conosce il comando.</span>' : ''}</span></div>`,
                   )
                   .join('')}</div>`
           }</section>`

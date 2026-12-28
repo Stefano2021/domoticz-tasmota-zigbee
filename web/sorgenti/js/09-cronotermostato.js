@@ -808,7 +808,7 @@ addEventListener('pointerover', (event) => {
   const x = $('#cinfo');
   if (element && x) {
     const [d, i] = element.dataset.c.split(',').map(Number);
-    x.textContent = cellLabel(d, i);
+    x.textContent = translate(cellLabel(d, i));
   }
 });
 

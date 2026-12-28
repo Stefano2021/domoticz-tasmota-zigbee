@@ -15,6 +15,14 @@ const root = path.join(toolsDir, '..');
 const sources = path.join(root, 'web/sorgenti');
 const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 
+/** Traduzioni di web/sorgenti/lingue: { lingua: { testo italiano: traduzione } }. */
+function readTranslations() {
+  const folder = path.join(sources, 'lingue');
+  return Object.fromEntries(
+    fs.readdirSync(folder).map((name) => [path.basename(name, '.json'), JSON.parse(read(folder, name))]),
+  );
+}
+
 /** I file JavaScript, uno dopo l'altro, con il nome del file come intestazione. */
 function buildProgram() {
   const folder = path.join(sources, 'js');
@@ -27,6 +35,8 @@ function buildProgram() {
     "'use strict';",
     '/* Nomi degli attributi in Tasmota: nome -> [cluster, attributo, moltiplicatore] */',
     `const TASMOTA_ATTRIBUTES = ${tasmotaNames};`,
+    '/* Traduzioni, da web/sorgenti/lingue */',
+    `const TRANSLATIONS = ${JSON.stringify(readTranslations()).replaceAll('</', '<\\/')};`,
     ...files.map((name) => `\n/* ########## ${name} ########## */\n${read(folder, name)}`),
   ].join('\n');
 }

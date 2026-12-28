@@ -22,6 +22,7 @@ Non usa framework: è JavaScript semplice, diviso in file per argomento. `tools/
 | `08-azioni.js` | Letture e comandi verso i dispositivi |
 | `09-cronotermostato.js`, `10-mappa.js`, `11-reporting.js`, `11-scene.js` | Una funzione per file |
 | `11-comandi-elenco.js`, `11-comandi.js` | Tutti i comandi Zigbee di Tasmota (per aggiungerne uno basta una voce nell'elenco) e la pagina che li invia |
+| `03-lingua.js`, `lingue/*.json` | Traduzione: i sorgenti sono in italiano, `updateHtml` sostituisce i testi con quelli della lingua scelta |
 | `12-` … `16-z2m-*.js`, `13-zcl.js` | Dati e procedure di Zigbee2MQTT, codifica dei messaggi Zigbee |
 | `17-componenti.js`, `18-viste.js` | HTML delle schermate |
 | `19-eventi.js` | Risposte a clic, campi e moduli |

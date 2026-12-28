@@ -26,7 +26,7 @@ function check(name, passed, detail = '') {
 async function main() {
   require('fs').mkdirSync(IMAGES, { recursive: true });
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ locale: 'it-IT', viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.stack));
 

@@ -83,6 +83,12 @@ I dati nelle immagini sono inventati: usa quelli del tuo impianto.
 
 `ws://` non è cifrato: usalo solo nella rete locale.
 
+### Lingue
+
+La pagina è in italiano, inglese, francese, tedesco e spagnolo. Al primo avvio usa la lingua del browser; si cambia dal menu in alto o da **Impostazioni**. Nomi dei dispositivi, comandi e topic non vengono tradotti.
+
+*The web page is available in Italian, English, French, German and Spanish.*
+
 ### Cronotermostato
 
 Nella pagina **Cronotermostato** si crea un programma settimanale per ogni termostato: tre temperature (Ridotta, Risparmio, Comfort) su fasce di mezz'ora, periodo di assenza e copia su altri termostati.

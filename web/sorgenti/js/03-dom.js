@@ -48,6 +48,7 @@ for (const e of ['pointerup', 'pointercancel']) {
 function updateHtml(el, html) {
   const t = document.createElement('template');
   t.innerHTML = html;
+  translateTree(t.content);
   syncChildren(el, t.content);
 }
 

@@ -175,7 +175,7 @@ const pages = {
     const L = app.log.filter((l) => !q || (l.t + ' ' + l.p).toLowerCase().includes(q)).slice(0, 200);
     return `<h1>Log e console</h1><form class="panel" data-f="console"><h2>Invia un comando Tasmota</h2><div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))"><label class="f">Comando<input type="text" name="c" placeholder="ZbStatus2" autocomplete="off" required></label><label class="f">Parametri<input type="text" name="p" placeholder="0x1234" autocomplete="off"></label><button class="btn p">Invia</button></div></form>
   <div class="row"><div class="grow"><input type="search" placeholder="Filtra messaggi" aria-label="Filtra messaggi" data-in="logq" value="${escapeHtml(app.logSearch)}"></div><button class="btn ${app.pause ? 'on' : ''}" data-a="pause">${app.pause ? 'Riprendi' : 'Pausa'}</button><button class="btn" data-a="clearlog">Svuota</button></div>
-  ${L.length ? `<div class="log">${L.map((l) => `<div data-k="l${l.n}"><span class="mut">${l.at.toLocaleTimeString('it-IT')}</span><span class="${l.dir === '→' ? 'warn' : 'ok'}" title="${l.dir === '→' ? 'Inviato' : 'Ricevuto'}">${l.dir}</span><span><span class="mut">${escapeHtml(l.t)}</span> ${escapeHtml(l.p)}</span></div>`).join('')}</div>` : emptyMessage('Nessun messaggio', 'I messaggi MQTT del bridge compaiono qui.')}`;
+  ${L.length ? `<div class="log">${L.map((l) => `<div data-k="l${l.n}"><span class="mut">${l.at.toLocaleTimeString(locale())}</span><span class="${l.dir === '→' ? 'warn' : 'ok'}" title="${l.dir === '→' ? 'Inviato' : 'Ricevuto'}">${l.dir}</span><span><span class="mut">${escapeHtml(l.t)}</span> ${escapeHtml(l.p)}</span></div>`).join('')}</div>` : emptyMessage('Nessun messaggio', 'I messaggi MQTT del bridge compaiono qui.')}`;
   },
   impostazioni() {
     const b = app.bridge;
@@ -204,6 +204,7 @@ const pages = {
     .join(
       '',
     )}<p class="sm mut">Queste opzioni cambiano i messaggi anche per Home Assistant, Node-RED e le altre integrazioni.</p></section>
+  <section class="panel"><h2>Lingua</h2><div>${languageSelect()}</div></section>
   <section class="panel"><h2>Copia dei dispositivi</h2><p class="mut">Salva nomi, indirizzi, modelli, endpoint e programmi del cronotermostato. Il ripristino rimette i dispositivi nell’elenco del bridge, non li abbina di nuovo alla rete.</p><div class="row"><button class="btn" data-a="backup" ${backupJob ? 'disabled' : ''}>${backupJob ? `Lettura ${Object.keys(backupJob.got).length} di ${backupJob.ids.length}…` : 'Scarica copia'}</button><label class="btn">Ripristina da file<input type="file" accept=".json,application/json" data-ch="restore" hidden></label></div></section>
   ${z2mDataPanel()}`;
   },
@@ -363,7 +364,7 @@ const deviceTabs = {
     const L = app.log
       .filter((l) => l.p.includes(device.id) || (device.name && l.p.includes('"' + device.name + '"')))
       .slice(0, 25);
-    return `<form class="panel" data-f="zbsend" data-d="${device.id}"><h2>Invia al dispositivo</h2><div class="fg"><label class="f">Azione<select name="op"><option value="Send">Comando (Send)</option><option value="Read">Lettura (Read)</option><option value="Write">Scrittura (Write)</option></select></label><label class="f">Endpoint<select name="ep"><option value="">Automatico</option>${device.endpoints.map((e) => `<option>${e}</option>`).join('')}</select></label></div><label class="f">Contenuto JSON<textarea name="j" class="mono" rows="3" spellcheck="false">{"Power":"toggle"}</textarea></label><div><button class="btn p">Invia</button></div><p class="sm mut">Esempi: Send <code>{"Dimmer":128}</code>, Read <code>{"Power":true}</code>, Write <code>{"OccupiedHeatingSetpoint":21}</code>, comando grezzo <code>"0006!02"</code>.</p></form>${L.length ? `<div class="log">${L.map((l) => `<div data-k="c${l.n}"><span class="mut">${l.at.toLocaleTimeString('it-IT')}</span><span class="${l.dir === '→' ? 'warn' : 'ok'}">${l.dir}</span><span>${escapeHtml(l.p)}</span></div>`).join('')}</div>` : ''}`;
+    return `<form class="panel" data-f="zbsend" data-d="${device.id}"><h2>Invia al dispositivo</h2><div class="fg"><label class="f">Azione<select name="op"><option value="Send">Comando (Send)</option><option value="Read">Lettura (Read)</option><option value="Write">Scrittura (Write)</option></select></label><label class="f">Endpoint<select name="ep"><option value="">Automatico</option>${device.endpoints.map((e) => `<option>${e}</option>`).join('')}</select></label></div><label class="f">Contenuto JSON<textarea name="j" class="mono" rows="3" spellcheck="false">{"Power":"toggle"}</textarea></label><div><button class="btn p">Invia</button></div><p class="sm mut">Esempi: Send <code>{"Dimmer":128}</code>, Read <code>{"Power":true}</code>, Write <code>{"OccupiedHeatingSetpoint":21}</code>, comando grezzo <code>"0006!02"</code>.</p></form>${L.length ? `<div class="log">${L.map((l) => `<div data-k="c${l.n}"><span class="mut">${l.at.toLocaleTimeString(locale())}</span><span class="${l.dir === '→' ? 'warn' : 'ok'}">${l.dir}</span><span>${escapeHtml(l.p)}</span></div>`).join('')}</div>` : ''}`;
   },
 };
 
@@ -426,7 +427,7 @@ const dialogs = {
   },
   delg(m) {
     const devices = deviceList().filter((d) => groupsOfDevice(d).includes(+m.g)).length;
-    return `<h2>Eliminare ${escapeHtml(app.meta.groups[m.g]?.name || 'il gruppo ' + m.g)}?</h2><p>${devices ? `A ${devices} dispositiv${devices > 1 ? 'i' : 'o'} verrà chiesto di uscire dal gruppo.` : 'Il gruppo non ha membri noti.'}</p>${dialogFooter(`<button class="btn d" data-a="delg2" data-g="${m.g}">Elimina gruppo</button>`)}`;
+    return `<h2>Eliminare ${escapeHtml(app.meta.groups[m.g]?.name || 'il gruppo ' + m.g)}?</h2><p>${devices ? `${devices > 1 ? `A ${devices} dispositivi` : 'A 1 dispositivo'} verrà chiesto di uscire dal gruppo.` : 'Il gruppo non ha membri noti.'}</p>${dialogFooter(`<button class="btn d" data-a="delg2" data-g="${m.g}">Elimina gruppo</button>`)}`;
   },
   join() {
     const n = joinSecondsLeft();
@@ -513,7 +514,7 @@ function render() {
             )
             .join('')}</nav>`
         : '<span class="grow"></span>'
-    }<div class="tools">${on ? `<button class="btn p" data-a="join">${n ? `<span class="num"><span class="lbl">Abbinamento </span>${n} s</span>` : '<span>Abbina<span class="lbl"> dispositivo</span></span>'}</button><button class="btn" data-a="logout" aria-label="${simulator ? 'Esci dalla demo' : 'Scollega'}" title="${simulator ? 'Esci dalla demo' : 'Scollega da ' + escapeHtml(app.connection.url)}"><span class="dot ${app.status === 'connecting' ? 'y' : app.lastWill === 'Offline' ? 'r' : 'g'}"></span><span class="lbl">${simulator ? 'Esci dalla demo' : 'Scollega'}</span></button>` : ''}<button class="btn ic" data-a="theme" aria-label="Cambia tema chiaro o scuro" title="Tema">${icon('theme')}</button></div></div>`,
+    }<div class="tools">${on ? `<button class="btn p" data-a="join">${n ? `<span class="num"><span class="lbl">Abbinamento </span>${n} s</span>` : '<span>Abbina<span class="lbl"> dispositivo</span></span>'}</button><button class="btn" data-a="logout" aria-label="${simulator ? 'Esci dalla demo' : 'Scollega'}" title="${simulator ? 'Esci dalla demo' : 'Scollega da ' + escapeHtml(app.connection.url)}"><span class="dot ${app.status === 'connecting' ? 'y' : app.lastWill === 'Offline' ? 'r' : 'g'}"></span><span class="lbl">${simulator ? 'Esci dalla demo' : 'Scollega'}</span></button>` : ''}${languageSelect(true)}<button class="btn ic" data-a="theme" aria-label="Cambia tema chiaro o scuro" title="Tema">${icon('theme')}</button></div></div>`,
   );
   let w = '';
   if (on) {

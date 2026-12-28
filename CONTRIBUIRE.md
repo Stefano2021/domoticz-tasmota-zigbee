@@ -35,6 +35,8 @@ Per una prova veloce a mano: apri la pagina e premi **Prova con dati simulati**.
 | Aggiungere un pulsante | HTML in `18-viste.js` con `data-a="nome"`, funzione in `clickActions` (`19-eventi.js`) |
 | Aggiungere una pagina o una scheda | `18-viste.js`, `pages` o `deviceTabs` |
 | Tradurre una funzione di Zigbee2MQTT | `15-z2m-funzioni.js`, `FEATURE_NAMES` |
+| Correggere o aggiungere una traduzione | `web/sorgenti/lingue/<lingua>.json` |
+| Aggiungere una lingua | Un nuovo file in `web/sorgenti/lingue` e una riga in `LANGUAGES` (`03-lingua.js`) |
 | Aggiungere un sensore in Domoticz | `plugin.py`, `SENSORS` o `BINARY` |
 | Simulare un dispositivo | `01-simulatore.js`, `add(...)` |
 
@@ -43,6 +45,7 @@ Per una prova veloce a mano: apri la pagina e premi **Prova con dati simulati**.
 1. Si modificano i sorgenti, mai i file generati (`web/tasmota-zigbee.html`, `dati/zigbee2mqtt.json`).
 2. Nomi per esteso, in inglese (`deviceLabel`, non `dl`). Una lettera sola va bene solo in espressioni di una riga.
 3. Commenti e testi in italiano. Ogni funzione ha una riga che dice cosa fa; il corpo si commenta solo dove il *perché* non è evidente.
+   Ogni testo nuovo della pagina va tradotto nei file di `web/sorgenti/lingue`: `npm run lingue` elenca quelli che mancano.
 4. Una istruzione per riga e un argomento per file.
 5. I valori che arrivano da fuori passano da `escapeHtml` prima di entrare nell'HTML.
 6. Una funzione nuova ha il suo controllo in `tools/test/`.
