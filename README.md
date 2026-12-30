@@ -163,8 +163,16 @@ npm install
 npm run estrai
 ```
 
-La pagina include i dati di zigbee-herdsman-converters e zigbee-herdsman, con licenza MIT ([testo](dati/LICENSE-zigbee-herdsman.md)), e [MQTT.js](https://github.com/mqttjs/MQTT.js), con licenza MIT ([testo](web/LICENSE-MQTT.js.md)).
-
 ## Per chi modifica il codice
 
 I sorgenti della pagina sono in [`web/sorgenti`](web/sorgenti), divisi per argomento e commentati; `web/tasmota-zigbee.html` è il file generato. Si parte da [CONTRIBUIRE.md](CONTRIBUIRE.md); la struttura è descritta in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
+
+## Licenza
+
+Il codice di questo progetto ha licenza [MIT](LICENSE).
+
+Le parti di altri progetti mantengono la loro licenza:
+
+- Dati di zigbee-herdsman-converters e zigbee-herdsman: MIT ([testo](dati/LICENSE-zigbee-herdsman.md))
+- [MQTT.js](https://github.com/mqttjs/MQTT.js), incluso nella pagina: MIT ([testo](web/LICENSE-MQTT.js.md))
+- I nomi e i numeri degli attributi in `web/sorgenti/tasmota-attributi.json` sono ricavati dai sorgenti di [Tasmota](https://github.com/arendst/Tasmota), che ha licenza GPL-3.0
